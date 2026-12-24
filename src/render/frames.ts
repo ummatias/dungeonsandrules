@@ -25,6 +25,13 @@ export function spriteOf(kind: Kind): string {
   return `g_${kind}`
 }
 
+/** The isometric floor under a cell. Everything that is not a kind of ground stands on plain stone. */
+export function tileOf(kind: Kind): string {
+  return 'terrain' in content(kind).holds && kind !== 'wall' ? `t_${kind}` : 't_floor'
+}
+/** The size of a sprite in art pixels. */
+export const sizeOf = (name: string): { readonly w: number; readonly h: number } => frames[framesOf(name)[0]].frame
+
 /** True when the player has asked their system for less motion. */
 export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
 
