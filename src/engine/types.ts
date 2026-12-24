@@ -61,7 +61,7 @@ export interface Pickup extends EntityBase {
 }
 export type Entity = Creature | Fixture | Pickup
 
-export type TimerKind = 'frozen' | 'burning' | 'smoke' | 'flare' | 'bell'
+export type TimerKind = 'frozen' | 'burning' | 'smoke' | 'flare' | 'bell' | 'stasis'
 export interface Timer {
   readonly kind: TimerKind
   readonly at: number

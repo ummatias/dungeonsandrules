@@ -42,7 +42,7 @@ export class MapScreen {
   private readonly chart = h('div', { class: 'chart' })
   private readonly detail = h('section', { class: 'detail', 'aria-live': 'polite', 'aria-label': 'Selected room' })
   private selected: number
-  private readonly narrow = matchMedia('(max-width: 760px)')
+  private readonly narrow = matchMedia('(max-width: 760px), (max-width: 1000px) and (orientation: portrait)')
   private readonly onFlip = (): void => this.draw()
 
   constructor(private readonly run: RunState, private readonly onEnter: (id: number) => void, onLeave: () => void) {

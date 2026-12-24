@@ -1,13 +1,13 @@
 import { evaluate } from '../engine/evaluate'
 import { solve } from '../engine/solver'
 import { TREASURE } from '../engine/step'
-import type { Action, CreatureKind, ItemKind, World } from '../engine/types'
+import type { Action, CreatureKind, ItemKind, Terrain, World } from '../engine/types'
 import { DoesNotFit, Draft, type Area } from './draft'
 import { LOCKS, type Lock } from './locks'
 import { Rng } from './rng'
 
 /** Raise this when a change alters generated rooms. Saves record it (section 8.4). */
-export const GENERATOR_VERSION = 2
+export const GENERATOR_VERSION = 3
 
 export const ARCHETYPES = ['traversal', 'interaction', 'puzzle', 'treasure', 'challenge', 'rest', 'elite', 'boss'] as const
 export type Archetype = (typeof ARCHETYPES)[number]
@@ -87,7 +87,7 @@ function tryRoom({ archetype, tier, floor }: RoomRequest, rng: Rng): GeneratedRo
   locks.forEach((lock, n) => {
     lock.build(d, { x: areas[n].x1 + 1, y: rng.int(1, d.h - 2), before: areas[n], after: areas[n + 1], rng })
   })
-  for (const area of areas) decorate(d, rng, area)
+  for (const area of areas) decorate(d, rng, area, floor)
   const hazards = shape.hazards && shape.hazards + Math.floor(tier / 2)
   for (let n = 0; n < hazards; n++) placeHazard(d, rng, rng.pick(areas), tier, floor, locks)
   for (let n = 0; n < shape.treasure; n++) d.item(rng.chance(0.2) ? 'gem' : 'gold', ...d.spot(rng, rng.pick(areas)))
@@ -129,22 +129,29 @@ export function validate(world: World, keysMustMatter: boolean): Action[] | null
   const result = solve(world, { maxStates: STATE_LIMIT })
   if (result.status !== 'solved') return null
   if (keysMustMatter) {
-    const tools = world.core.entities.filter((e) => (e.type === 'pickup' && !TREASURE.has(e.kind as ItemKind)) || (e.type === 'fixture' && e.kind === 'lever'))
+    const tools = world.core.entities.filter((e) => (e.type === 'pickup' && !TREASURE.has(e.kind as ItemKind)) || (e.type === 'fixture' && (e.kind === 'lever' || e.kind === 'bell')))
     for (const tool of tools) {
-      const entities = tool.type === 'pickup'
+      const entities = tool.type === 'pickup' || tool.kind === 'bell'
         ? world.core.entities.filter((e) => e !== tool)
         : world.core.entities.map((e) => (e === tool && e.type === 'fixture' ? { ...e, links: [] } : e))
       if (solve({ ...world, core: { ...world.core, entities } }, { maxStates: STATE_LIMIT }).status !== 'unsolvable') return null
     }
   }
+  if (keysMustMatter && Object.keys(world.core.plates).length) {
+    if (solve({ ...world, core: { ...world.core, plates: {} } }, { maxStates: STATE_LIMIT }).status !== 'unsolvable') return null
+  }
   return result.path
 }
 
-function decorate(d: Draft, rng: Rng, area: Area): void {
+/** Harmless variety underfoot, by floor. */
+const GROUND: readonly (readonly Terrain[])[] = [['rubble', 'rubble', 'moss', 'shadow'], ['rubble', 'planks', 'drymoss', 'shadow'], ['moss', 'rubble', 'shadow', 'reflect_cw', 'reflect_ccw']]
+
+function decorate(d: Draft, rng: Rng, area: Area, floor: number): void {
   const n = rng.int(1, 3)
+  const ground = GROUND[Math.min(floor, GROUND.length - 1)]
   for (let k = 0; k < n; k++) {
     const [x, y] = d.spot(rng, area)
-    d.terrain[d.i(x, y)] = rng.pick(['rubble', 'rubble', 'shadow'] as const)
+    d.terrain[d.i(x, y)] = rng.pick(ground)
   }
 }
 
@@ -172,6 +179,9 @@ const HAZARDS: readonly { readonly tier: number; readonly floor?: number; readon
   { tier: 2, put: (d, x, y) => { d.creature('mimic', x, y) } },
   { tier: 3, put: (d, x, y) => { d.creature('mage', x, y) } },
   { tier: 1, put: lone('snake') },
+  { tier: 1, put: (d, x, y) => { d.set(x, y, 'pit') } },
+  { tier: 1, put: (d, x, y) => { d.set(x, y, 'swamp') } },
+  { tier: 1, floor: 2, put: (d, x, y) => { d.set(x, y, 'water') } },
   { tier: 2, put: lone('mummy') },
   { tier: 2, put: lone('spider') },
   { tier: 2, put: pair('zombie', lone('zombie')) },

@@ -6,22 +6,16 @@ import type { Creature, RuleId } from './types'
 /** Dangers that belong to an item, so nothing that silences creatures touches them. */
 const ITEM_RULES: ReadonlySet<RuleId> = new Set<RuleId>(['R08', 'R26', 'R27'])
 
-/**
- * R20. Creatures that cannot be neutralized: those in line with a working Golem. Golems can shield each other,
- * so protection spreads until nothing changes.
- */
+/** R20. Creatures nothing can neutralize: every working Golem, and whatever it sees in its row and column. */
 export function golemProtection(room: Room): Map<string, Creature> {
   const protectedBy = new Map<string, Creature>()
-  const golems = room.creatures.filter((c) => c.kind === 'golem' && !room.petrified.has(c.id))
-  if (!golems.length) return protectedBy
-  const working = golems.filter((g) => g.neutral !== 'full')
-  for (const golem of working) {
+  for (const golem of room.creatures) {
+    if (golem.kind !== 'golem' || room.petrified.has(golem.id)) continue
+    protectedBy.set(golem.id, golem)
     for (const dir of DIRS) {
       for (const i of room.sight(golem.at, dir)) {
         const ally = room.occupant.get(i)
-        if (!ally || ally === golem || protectedBy.has(ally.id)) continue
-        protectedBy.set(ally.id, golem)
-        if (golems.includes(ally) && !working.includes(ally)) working.push(ally)
+        if (ally && !protectedBy.has(ally.id)) protectedBy.set(ally.id, golem)
       }
     }
   }

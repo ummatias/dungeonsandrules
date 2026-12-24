@@ -1,11 +1,12 @@
 import { CREATURES, FIXTURES, ITEMS, TERRAIN } from '../engine/catalog'
 import { DIRS, next, orth } from '../engine/grid'
 import { ruleTitle } from '../engine/rules'
-import { step, TARGETED, TREASURE } from '../engine/step'
+import { step, TREASURE } from '../engine/step'
 import type { Action, Dir, ItemKind, World } from '../engine/types'
 import type { Board } from '../render/board'
 import { icon, spriteOf } from '../render/frames'
 import { haul } from '../run/run'
+import { aimedAction, aimTargets, isAimed } from './aim'
 import { fill, h } from './dom'
 import { affectedBy, describeTile, foresee, walkPath, type TileCard } from './inspect'
 import { StuckWatch } from './stuck'
@@ -32,7 +33,7 @@ export interface RoomOptions {
   readonly onLeave: () => void
 }
 
-type Mode = { readonly type: 'move' } | { readonly type: 'inspect' } | { readonly type: 'aim'; readonly item: ItemKind }
+type Mode = { readonly type: 'move' } | { readonly type: 'inspect' } | { readonly type: 'aim'; readonly item: ItemKind; readonly first: number | null }
 
 /** One room: shows the board, explains tiles, and turns input into actions. */
 export class RoomScreen {
@@ -151,7 +152,20 @@ export class RoomScreen {
   }
 
   private confirm(tile: number): void {
-    if (this.mode.type === 'aim') this.act({ type: 'use', item: this.mode.item, target: tile })
+    if (this.mode.type !== 'aim') return
+    const { item, first } = this.mode
+    const action = aimedAction(this.world, item, tile, first)
+    if (action) {
+      this.act(action)
+      return
+    }
+    if (!aimTargets(this.world, item, null).includes(tile)) {
+      this.say('Choose one of the marked creatures first.')
+      return
+    }
+    this.mode = { type: 'aim', item, first: tile }
+    this.say('Now choose the creature to swap it with.')
+    this.focus(tile)
   }
 
   private interactNearby(): void {
@@ -163,7 +177,7 @@ export class RoomScreen {
 
   private choose(item: ItemKind): void {
     if (this.mode.type === 'aim' && this.mode.item === item) this.setMode({ type: 'move' })
-    else if (TARGETED.has(item)) this.setMode({ type: 'aim', item })
+    else if (isAimed(item)) this.setMode({ type: 'aim', item, first: null })
     else this.act({ type: 'use', item })
   }
 
@@ -173,7 +187,7 @@ export class RoomScreen {
     this.say('')
     this.cursor = this.world.player
     if (mode.type === 'aim') {
-      const targets = this.targets(mode.item)
+      const targets = aimTargets(this.world, mode.item, mode.first)
       if (!targets.length) {
         this.mode = { type: 'move' }
         this.say(`There is nowhere to use the ${ITEMS[mode.item]!.name} from here.`)
@@ -182,10 +196,6 @@ export class RoomScreen {
     this.renderSatchel()
     this.focus(this.cursor)
     this.stage.focus({ preventScroll: true })
-  }
-
-  private targets(item: ItemKind): number[] {
-    return this.world.core.terrain.flatMap((_, target) => (step(this.world, { type: 'use', item, target }).ok ? [target] : []))
   }
 
   /** Commits an action. A deadly one is explained first and needs repeating. */
@@ -259,13 +269,15 @@ export class RoomScreen {
     let preview: World | null = null
     let targets: number[] = []
     if (this.mode.type === 'aim') {
-      targets = this.targets(this.mode.item)
-      const f = foresee(this.world, { type: 'use', item: this.mode.item, target: tile })
-      if (f.kind !== 'refused') preview = f.world
+      const { item, first } = this.mode
+      targets = aimTargets(this.world, item, first)
+      const action = aimedAction(this.world, item, tile, first)
+      const f = action && foresee(this.world, action)
+      if (f && f.kind !== 'refused') preview = f.world
     }
     this.board.sync(this.world, preview)
     const area = card.entity?.type === 'creature' && !preview ? affectedBy(this.world, card.entity.id).filter((t) => t !== tile) : []
-    this.board.mark({ focus: tile, sources: preview ? [] : card.sources, area, targets })
+    this.board.mark({ focus: tile, sources: preview ? [] : [...card.sources, ...card.links], area, targets })
     this.renderCard(card, preview !== null)
   }
 
@@ -273,7 +285,7 @@ export class RoomScreen {
     const aiming = this.mode.type === 'aim' ? ITEMS[this.mode.item]! : null
     const here = card.tile === this.world.player
     fill(this.card,
-      aiming && h('p', { class: 'aim' }, previewing ? `Preview: ${aiming.name} thrown or placed here. The board shows the result.` : `Choose a marked tile for the ${aiming.name}.`),
+      aiming && h('p', { class: 'aim' }, previewing ? `Preview: ${aiming.name}. The board shows the result.` : `Choose a marked tile for the ${aiming.name}.`),
       h('div', { class: `state ${card.state}` }, STATE_LABEL[card.state]),
       h('div', { class: 'subject' },
         card.entity && icon(spriteOf(card.entity), 2),
@@ -281,6 +293,7 @@ export class RoomScreen {
       ...card.omens.map((o) => h('p', { class: 'cause omen' }, o)),
       ...card.causes.filter((c) => c.rule !== 'R46').map((c) => h('p', { class: `cause ${card.state}` }, h('strong', {}, ruleTitle(c.rule)), c.text)),
       ...card.countered.map((c) => h('p', { class: 'cause protected' }, h('strong', {}, ruleTitle(c.rule)), `${c.cause.text} ${c.text}`)),
+      ...card.wards.map((w) => h('p', { class: 'cause protected' }, h('strong', {}, ITEMS[w.item]!.name), `${w.cause.text} ${w.text}`)),
       ...card.notes.map((n) => h('p', { class: 'note' }, n)),
       this.mode.type !== 'aim' && this.walkButton(card))
   }
@@ -305,6 +318,7 @@ export class RoomScreen {
     const tools = this.tools()
     fill(this.satchel, ...(tools.length ? tools.map((item, n) => h('button', {
       class: 'item', 'aria-pressed': this.mode.type === 'aim' && this.mode.item === item ? 'true' : 'false',
+      'aria-label': `${ITEMS[item]!.name}${inventory[item]! > 1 ? `, ${inventory[item]} left` : ''}`,
       title: ITEMS[item]!.text, onclick: () => this.choose(item),
     }, icon(`i_${item}`, 2), h('span', {}, ITEMS[item]!.name), h('small', {}, inventory[item]! > 1 ? `×${inventory[item]}` : '', n < 9 && h('kbd', {}, String(n + 1)))))
       : [h('p', { class: 'empty' }, 'Your satchel is empty. Walk over a tool to pick it up.')]))
@@ -326,7 +340,7 @@ export class RoomScreen {
       else if (!TREASURE.has(e.kind) || e.kind === 'scroll') add(`i-${e.kind}`, ITEMS[e.kind], spriteOf(e), e.at)
     }
     core.terrain.forEach((t, i) => {
-      if (['floor', 'wall', 'rubble', 'moss', 'exit', 'door_open'].includes(t)) return
+      if (['floor', 'wall', 'rubble', 'moss', 'ash', 'exit', 'door_open'].includes(t)) return
       add(`t-${t}`, TERRAIN[t], t === 'door' ? `t_door${this.options.theme}` : `t_${t}`, i)
     })
     fill(this.legend, h('h2', {}, 'In this room'), h('ul', {}, ...[...seen.values()].map((row) => {

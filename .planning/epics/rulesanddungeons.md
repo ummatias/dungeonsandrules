@@ -44,8 +44,8 @@ then builds on it.
 | # | Feature | Status | Spec | Plan | Depends On | Effort |
 |---|---------|--------|------|------|------------|--------|
 | 6 | Remaining creatures | done | [spec](../specs/06-creatures.md) | [plan](../plans/06-creatures.md) | #5 | L |
-| 7 | Remaining items, terrain and mechanisms | building | [spec](../specs/07-items-terrain.md) | [plan](../plans/07-items-terrain.md) | #5 | L |
-| 8 | Encounters, bosses and balance | todo | — | — | #6, #7 | M |
+| 7 | Remaining items, terrain and mechanisms | done | [spec](../specs/07-items-terrain.md) | [plan](../plans/07-items-terrain.md) | #5 | L |
+| 8 | Encounters, bosses and balance | building | [spec](../specs/08-encounters.md) | [plan](../plans/08-encounters.md) | #6, #7 | M |
 
 ---
 

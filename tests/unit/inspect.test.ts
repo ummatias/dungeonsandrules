@@ -60,3 +60,22 @@ test('a tile says what the end of the next turn will do to it', () => {
   expect(describeTile(w, 1).omens).toEqual(['After your next turn: becomes a Vampire.'])
   expect(describeTile(w, 2).omens).toEqual([])
 })
+
+describe('gear and links', () => {
+  test('a tile the player is protected on is not called deadly', () => {
+    const w = room('n.@', { legend: { n: { creature: 'snake' } } })
+    expect(describeTile(w, 1).state).toBe('deadly')
+    const card = describeTile({ ...w, antidote: true }, 1)
+    expect(card.state).toBe('protected')
+    expect(card.wards.map((x) => x.item)).toEqual(['antidote'])
+  })
+  test('a lever names what it switches, and its target names the lever', () => {
+    const w = room('D.l@', { legend: { l: { fixture: 'lever', links: [{ type: 'terrain', at: 0, a: 'door', b: 'door_open' }] } } })
+    expect(describeTile(w, 2).links).toEqual([0])
+    expect(describeTile(w, 2).notes.join()).toContain('Switches: Closed Door')
+    expect(describeTile(w, 0).links).toEqual([2])
+  })
+  test('gas about to arrive is announced', () => {
+    expect(describeTile(room('...@', { gas: [0] }), 1).omens.join()).toContain('Gas')
+  })
+})

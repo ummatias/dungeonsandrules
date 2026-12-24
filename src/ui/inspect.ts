@@ -2,8 +2,10 @@ import { creatureName, CREATURES, FIXTURES, ITEMS, TERRAIN } from '../engine/cat
 import { evaluate } from '../engine/evaluate'
 import { DIRS, next } from '../engine/grid'
 import { step } from '../engine/step'
+import { nextGas } from '../engine/terrain-rules'
+import { exposure, type Ward } from '../engine/wards'
 import { forecast } from '../engine/turn-changes'
-import type { Action, Cause, Countered, Dir, Entity, GameEvent, World } from '../engine/types'
+import type { Action, Cause, Core, Countered, Dir, Entity, FixtureKind, GameEvent, Link, World } from '../engine/types'
 
 export type TileState = 'safe' | 'deadly' | 'blocked' | 'protected'
 
@@ -20,6 +22,10 @@ export interface TileCard {
   /** What the end of the next turn will do here, if nothing changes first. */
   readonly omens: readonly string[]
   readonly entity: Entity | null
+  /** Dangers the player's own gear holds off here. */
+  readonly wards: readonly Ward[]
+  /** Tiles this one switches, or is switched by. */
+  readonly links: readonly number[]
 }
 
 export function describeTile(world: World, tile: number): TileCard {
@@ -39,16 +45,50 @@ export function describeTile(world: World, tile: number): TileCard {
   if (entry && terrain !== 'floor') notes.push(`On ${ground.name}. ${ground.text}`)
   if (info.lit) notes.push('Lit by torchlight.')
 
+  const links = linksOf(core, tile)
+  if (links.switches.length) notes.push(`Switches: ${[...new Set(links.switches.map((l) => l.name))].join(', ')}.`)
+  if (links.switchedBy.length) notes.push(`Switched by the ${terrainOrFixture(core, links.switchedBy[0])}.`)
+
+  const { deadly, warded } = exposure(world, tile)
   const blocked = info.blocked.length > 0
-  const state: TileState = blocked ? 'blocked' : info.deadly.length ? 'deadly' : info.countered.length ? 'protected' : 'safe'
-  const causes = blocked ? info.blocked : info.deadly
+  const state: TileState = blocked ? 'blocked' : deadly.length ? 'deadly' : warded.length || info.countered.length ? 'protected' : 'safe'
+  const causes = blocked ? info.blocked : deadly
   return {
     tile, state, notes, causes, entity,
     name: frozen && !entry ? 'Frozen Lava' : entry?.name ?? ground.name,
     text: frozen && !entry ? 'Safe while it lasts, unless active Lava is beside it.' : entry?.text ?? ground.text,
     countered: info.countered,
-    omens: forecast(world).flatMap((e) => ('at' in e && e.at === tile ? [`After your next turn: ${omen(e)}`] : [])),
-    sources: [...new Set([...causes.flatMap((c) => c.from), ...info.countered.flatMap((c) => c.from)])].filter((s) => s !== tile),
+    wards: blocked ? [] : warded,
+    links: [...links.switches.flatMap((l) => l.tiles), ...links.switchedBy].filter((t) => t !== tile),
+    omens: [...gasOmen(core, tile), ...forecast(world).flatMap((e) => ('at' in e && e.at === tile ? [`After your next turn: ${omen(e)}`] : []))],
+    sources: [...new Set([...causes.flatMap((c) => c.from), ...info.countered.flatMap((c) => c.from), ...warded.flatMap((w) => w.cause.from)])].filter((s) => s !== tile),
+  }
+}
+
+const gasOmen = (core: Core, tile: number): string[] =>
+  (!core.gas.includes(tile) && nextGas(core).includes(tile) ? ['After your next turn: Poison Gas reaches this tile.'] : [])
+
+function terrainOrFixture(core: Core, tile: number): string {
+  const fixture = core.entities.find((e) => e.type === 'fixture' && e.at === tile)
+  return fixture ? FIXTURES[fixture.kind as FixtureKind]!.name : TERRAIN[core.terrain[tile]]!.name
+}
+
+/** What a tile switches, and what switches it. */
+function linksOf(core: Core, tile: number): { switches: { name: string; tiles: number[] }[]; switchedBy: number[] } {
+  const describe = (l: Link): { name: string; tiles: number[] } => {
+    if (l.type === 'vent') return { name: 'the vents, which clear all gas', tiles: [...core.gas] }
+    if (l.type === 'terrain') return { name: TERRAIN[core.terrain[l.at]]!.name, tiles: [l.at] }
+    const e = core.entities.find((x) => x.id === l.id)
+    if (!e) return { name: 'something that is gone', tiles: [] }
+    return e.type === 'creature' ? { name: `the ${creatureName(e.kind)}'s band`, tiles: [e.at] } : { name: terrainOrFixture(core, e.at), tiles: [e.at] }
+  }
+  const switchers = [
+    ...core.entities.flatMap((e) => (e.type === 'fixture' && e.links ? [{ at: e.at, links: e.links }] : [])),
+    ...Object.entries(core.plates).map(([at, links]) => ({ at: Number(at), links })),
+  ]
+  return {
+    switches: switchers.filter((s) => s.at === tile).flatMap((s) => s.links.map(describe)),
+    switchedBy: switchers.filter((s) => s.links.some((l) => l.type !== 'vent' && describe(l).tiles.includes(tile))).map((s) => s.at),
   }
 }
 

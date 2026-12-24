@@ -16,4 +16,6 @@ export const BALANCE = {
   smokeTurns: 1,
   flareTurns: 3,
   bellTurns: 1,
+  /** The Hourglass holds the turn it is used on and the next one. Each step here adds another. */
+  stasisTurns: 0,
 } as const

@@ -4,11 +4,15 @@ import { solve } from '../../src/engine/solver'
 import { step } from '../../src/engine/step'
 import type { Action, World } from '../../src/engine/types'
 import { choices, choose, enterRoom, floorOf, newRun, recordAction, roomOf, type RunState } from '../../src/run/run'
-import { enterFirst, press, startRun } from './player'
+import { enterFirst, press, resume, roomWith, startRun } from './player'
 
+let problems: string[] = []
 test.beforeEach(({ page }) => {
-  page.on('pageerror', (e) => { throw e })
+  problems = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) })
 })
+test.afterEach(() => expect(problems).toEqual([]))
 
 async function clearRoom(page: Page, entered: RunState): Promise<RunState> {
   let run = entered
@@ -115,6 +119,15 @@ test('game - wasting the only tool brings up the dead-end notice and a restart',
   await expect(page.locator('.room')).toHaveAttribute('data-player', String(run.room!.world.player))
   await expect(page.locator('.notice')).toContainText('no reward')
 })
+
+for (const [lock, floor] of [['trade-places', 1], ['bell-toll', 1], ['bad-air', 1], ['evil-eye', 2], ['bent-light', 2], ['reaper-seal', 2]] as const) {
+  test(`deep rooms - ${lock} can be solved with the keyboard`, async ({ page }) => {
+    const run = roomWith(lock, floor)
+    await resume(page, run)
+    await clearRoom(page, run)
+    await expect(page.getByRole('heading', { name: 'Room cleared' })).toBeVisible()
+  })
+}
 
 test('map - shows the whole floor and refuses unconnected rooms', async ({ page }) => {
   const run = await startRun(page, 'e2e-5')

@@ -1,5 +1,5 @@
 import type { Inventory, ItemKind, World } from '../engine/types'
-import { generateFloor, roomTier, TOOL_REWARDS, type Floor, type FloorRoom } from '../gen/floor'
+import { generateFloor, roomTier, TOOLS_BY_FLOOR, type Floor, type FloorRoom } from '../gen/floor'
 import { generateRoom, GENERATOR_VERSION, type GeneratedRoom, type RoomRequest } from '../gen/room'
 import { Rng } from '../gen/rng'
 
@@ -10,7 +10,7 @@ const GOLD_REWARD = 3
 const CLEAN_FACTOR = 1.6
 const CLEAN_STREAK = 2
 /** Equipment lasts the whole run and is never offered twice. */
-const EQUIPMENT_REWARDS: readonly ItemKind[] = []
+const EQUIPMENT_REWARDS: readonly ItemKind[] = ['shield', 'mask', 'boots']
 
 export interface ActiveRoom {
   readonly id: number
@@ -117,7 +117,8 @@ export function recordAction(run: RunState, world: World): RunState {
   return {
     ...next,
     phase: finished ? 'won' : 'reward',
-    inventory: world.inventory,
+    // Insulated Gloves last one room.
+    inventory: { ...world.inventory, gloves: 0 },
     cleared: [...run.cleared, room.id],
     offer: finished || room.restarted ? [] : offerFor(run, node, world.inventory),
     adjust: Math.max(-1, Math.min(1, run.adjust + change)),
@@ -155,13 +156,14 @@ export const rewardAmount = (item: ItemKind): number => (item === 'gold' ? GOLD_
 function offerFor(run: RunState, room: FloorRoom, owned: Inventory): ItemKind[] {
   const rng = new Rng(`reward/${run.seed}/${run.floor}/${room.id}`)
   const equipment = EQUIPMENT_REWARDS.filter((k) => !owned[k])
+  const tools = TOOLS_BY_FLOOR.slice(0, run.floor + 1).flat()
   switch (room.reward) {
     case 'gold': return ['gold']
     case 'gem': return ['gem']
-    case 'tool': return rng.shuffle(TOOL_REWARDS).slice(0, 2)
-    case 'choice': return rng.shuffle(TOOL_REWARDS).slice(0, 3)
+    case 'tool': return rng.shuffle(tools).slice(0, 2)
+    case 'choice': return rng.shuffle(tools).slice(0, 3)
     case 'equipment':
-    case 'descent': return equipment.length ? rng.shuffle(equipment).slice(0, 2) : rng.shuffle(TOOL_REWARDS).slice(0, 3)
+    case 'descent': return equipment.length ? rng.shuffle(equipment).slice(0, 2) : rng.shuffle(tools).slice(0, 3)
   }
 }
 

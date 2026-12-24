@@ -1,6 +1,7 @@
 import { creatureName, fixtureName, terrainName } from './catalog'
 import { CREATURE_RULES, groupRules } from './creature-rules'
 import { at, DIRS, next, orth, xOf, yOf } from './grid'
+import { floorTurn, trace } from './rays'
 import { golemProtection, suppress } from './suppress'
 import { terrainRules } from './terrain-rules'
 import type {
@@ -23,6 +24,8 @@ export function footprint(core: Core, e: Entity): number[] {
   const y = yOf(core, e.at)
   return [e.at, at(core, x + 1, y), at(core, x, y + 1), at(core, x + 1, y + 1)].filter((i) => i >= 0)
 }
+
+const NO_TILES: ReadonlySet<number> = new Set()
 
 /** Shared by every tile nothing happens to. Most tiles are quiet, and the solver evaluates thousands of rooms. */
 const QUIET: TileInfo = Object.freeze({ deadly: [], blocked: [], countered: [], lit: false })
@@ -61,12 +64,16 @@ export class Room {
   protectedBy = new Map<string, Creature>()
   readonly notes = new Map<string, { rule: RuleId; text: string; from: number[] }[]>()
   roles: Role[] = []
+  readonly smoke: ReadonlySet<number>
+  /** Creatures a ringing Bell silences. */
+  readonly hushed = new Set<string>()
 
   constructor(readonly core: Core) {
     this.tiles = Array<TileInfo>(core.terrain.length).fill(QUIET)
     this.lit = Array<boolean>(core.terrain.length).fill(false)
     this.creatures = core.entities.filter((e) => e.type === 'creature')
     this.fixtures = core.entities.filter((e) => e.type === 'fixture')
+    this.smoke = new Set(core.timers.filter((t) => t.kind === 'smoke').map((t) => t.at))
     for (const c of this.creatures) for (const i of footprint(core, c)) this.occupant.set(i, c)
   }
 
@@ -76,10 +83,16 @@ export class Room {
     return this.tiles[i]
   }
 
-  /** Tiles from `from` in one direction, up to a Wall. A Titan can be seen, but nothing behind it can. */
+  /** What a creature sees in one direction: up to a Wall or smoke. A Titan can be seen, but nothing behind it can. */
   sight(from: number, dir: Dir): number[] {
+    return this.smoke.size ? this.line(from, dir, this.smoke) : this.line(from, dir)
+  }
+
+  /** Like sight, but smoke does not matter. Light, webs and sound use this. */
+  line = (from: number, dir: Dir, smoke: ReadonlySet<number> = NO_TILES): number[] => {
     const path: number[] = []
-    for (let i = next(this.core, from, dir); i >= 0 && !isOpaque(this.core.terrain[i]); i = next(this.core, i, dir)) {
+    if (smoke.has(from)) return path
+    for (let i = next(this.core, from, dir); i >= 0 && !isOpaque(this.core.terrain[i]) && !smoke.has(i); i = next(this.core, i, dir)) {
       path.push(i)
       if (this.occupant.get(i)?.kind === 'titan') break
     }
@@ -87,7 +100,7 @@ export class Room {
   }
 
   neutralized(c: Creature): boolean {
-    return c.neutral === 'full' && !this.protectedBy.has(c.id)
+    return (c.neutral === 'full' || this.hushed.has(c.id)) && !this.protectedBy.has(c.id)
   }
 
   active(c: Creature): boolean {
@@ -158,11 +171,13 @@ export function evaluate(core: Core): Evaluation {
 function compute(core: Core): Evaluation {
   const room = new Room(core)
   spreadLight(room)
+  ringBells(room)
   // A Golem that Medusa turns to stone stops shielding others, so protection is worked out again afterwards.
   room.protectedBy = golemProtection(room)
   petrify(room)
   room.protectedBy = golemProtection(room)
   for (const [id, golem] of room.protectedBy) {
+    if (id === golem.id) continue
     room.note(room.creatures.find((c) => c.id === id)!, 'R20', 'In line with a Crystal Golem, so nothing can neutralize it.', [golem.at])
   }
   assignRoles(room)
@@ -186,13 +201,33 @@ function compute(core: Core): Evaluation {
 }
 
 function spreadLight(room: Room): void {
-  for (const torch of room.fixtures) {
-    if (torch.kind !== 'torch' || !torch.on) continue
+  const prisms = new Map(room.fixtures.filter((f) => f.kind === 'prism').map((f) => [f.at, f.turn ?? 'cw']))
+  const lights = [
+    ...room.fixtures.filter((f) => f.kind === 'torch' && f.on),
+    ...room.core.timers.filter((t) => t.kind === 'flare').map((t) => ({ id: 'flare', at: t.at })),
+  ]
+  for (const torch of lights) {
     room.lit[torch.at] = true
     for (const dir of DIRS) {
-      const path = room.sight(torch.at, dir)
+      const path = trace(torch.at, dir, (i) => prisms.get(i) ?? floorTurn(room, i), room.line)
       for (const i of path) room.lit[i] = true
       if (path.length) room.beams.push({ kind: 'light', source: torch.id, path: [torch.at, ...path] })
+    }
+  }
+}
+
+/** R35. Sound crosses creatures and smoke but not Walls. */
+function ringBells(room: Room): void {
+  for (const bell of room.core.timers) {
+    if (bell.kind !== 'bell') continue
+    for (const dir of DIRS) {
+      for (const i of room.line(bell.at, dir)) {
+        const heard = room.occupant.get(i)
+        if (heard && !room.hushed.has(heard.id)) {
+          room.hushed.add(heard.id)
+          room.note(heard, 'R35', 'The Resonance Bell holds it still for a moment.', [bell.at])
+        }
+      }
     }
   }
 }
@@ -203,7 +238,7 @@ function petrify(room: Room): void {
   const mirrors = room.fixtures.filter((f) => f.kind === 'mirror')
   const looking: { medusa: Creature; paths: number[][] }[] = []
   for (const medusa of gazing) {
-    const paths = DIRS.map((d) => room.sight(medusa.at, d))
+    const paths = DIRS.map((d) => trace(medusa.at, d, (i) => floorTurn(room, i), (from, dir) => room.sight(from, dir)))
     const mirror = mirrors.find((m) => paths.some((p) => p.includes(m.at)))
     if (mirror) {
       room.petrified.add(medusa.id)

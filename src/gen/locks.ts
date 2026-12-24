@@ -1,5 +1,5 @@
 import { BALANCE } from '../engine/balance'
-import type { Area, Draft } from './draft'
+import { DoesNotFit, type Area, type Draft } from './draft'
 import type { Rng } from './rng'
 
 /** Where a lock goes: a barrier column with one gap, the section before it and the section after it. */
@@ -33,6 +33,18 @@ const key = (d: Draft, s: LockSite, item: Parameters<Draft['item']>[0]): void =>
 
 const scatter = (d: Draft, s: LockSite, area: Area, n: number, put: (x: number, y: number) => void): void => {
   for (let k = 0; k < n; k++) put(...d.spot(s.rng, area))
+}
+
+/** A water channel with one electric crossing, and the Generator that powers it. Returns the Generator's id. */
+function powered(d: Draft, s: LockSite): string {
+  for (let r = 0; r < d.h; r++) d.set(s.x, r, 'water')
+  d.set(s.x, s.y, 'electric')
+  d.reserve(s.x - 1, s.y)
+  d.reserve(s.x + 1, s.y)
+  const top = s.y >= d.h / 2
+  const end = top ? 0 : d.h - 1
+  d.set(s.x, end, 'floor')
+  return d.fixture('generator', s.x, end).id
 }
 
 export const LOCKS: readonly Lock[] = [
@@ -115,6 +127,156 @@ export const LOCKS: readonly Lock[] = [
       d.creature('mimic', s.x, s.y)
       d.creature('skeleton', s.before.x0 + s.rng.int(0, 1), s.y)
       key(d, s, 'molotov')
+    },
+  },
+  {
+    id: 'acid-gate', title: 'One Drop', tier: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature(s.rng.pick(['skeleton', 'zombie', 'snake'] as const), s.x, s.y)
+      key(d, s, 'acid')
+    },
+  },
+  {
+    id: 'snake-pass', title: 'Venom Pass', tier: 1, kind: 'item',
+    build: (d, s) => {
+      if (s.y + 1 >= d.h) throw new DoesNotFit('no room for the Snake')
+      wallOff(d, s, 2)
+      d.creature('snake', s.x, s.y + 1)
+      key(d, s, 'antidote')
+    },
+  },
+  {
+    id: 'broken-span', title: 'Broken Span', tier: 1, kind: 'lever',
+    build: (d, s) => {
+      for (let r = 0; r < d.h; r++) d.set(s.x, r, 'pit')
+      d.reserve(s.x - 1, s.y)
+      d.reserve(s.x + 1, s.y)
+      d.fixture('lever', ...d.spot(s.rng, s.before), { links: [{ type: 'terrain', at: d.i(s.x, s.y), a: 'pit', b: 'bridge' }] })
+    },
+  },
+  {
+    id: 'plate-door', title: 'Heavy Step', tier: 1, kind: 'lever',
+    build: (d, s) => {
+      wallOff(d, s)
+      const door = d.set(s.x, s.y, 'door')
+      const [x, y] = d.spot(s.rng, s.before)
+      d.plates[d.set(x, y, 'plate')] = [{ type: 'terrain', at: door, a: 'door', b: 'door_open' }]
+    },
+  },
+  {
+    id: 'silk-fire', title: 'Burn the Silk', tier: 2, floor: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('spider', s.x + 2, s.y)
+      d.reserve(s.x + 1, s.y - 1)
+      d.reserve(s.x + 1, s.y + 1)
+      key(d, s, 'firebomb')
+    },
+  },
+  {
+    id: 'live-floor', title: 'Live Floor', tier: 2, floor: 1, kind: 'lever',
+    build: (d, s) => {
+      const generator = powered(d, s)
+      d.fixture('lever', ...d.spot(s.rng, s.before), { links: [{ type: 'entity', id: generator }] })
+    },
+  },
+  {
+    id: 'rubber-hands', title: 'Bare Wires', tier: 2, floor: 1, kind: 'item',
+    build: (d, s) => {
+      powered(d, s)
+      key(d, s, 'gloves')
+    },
+  },
+  {
+    id: 'no-door', title: 'No Door', tier: 2, floor: 1, kind: 'item',
+    build: (d, s) => {
+      for (let r = 0; r < d.h; r++) d.set(s.x, r, 'wall')
+      key(d, s, 'displacement')
+    },
+  },
+  {
+    // Ring, then step through at once: the silence covers exactly one more action.
+    id: 'bell-toll', title: 'For Whom It Tolls', tier: 3, floor: 1, kind: 'lever',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('skeleton', s.x, s.y)
+      // The only free tile between Bell and gap is where the player must stand to ring it.
+      d.fixture('bell', s.x - 2, s.y)
+      d.reserve(s.x - 1, s.y - 1)
+      d.reserve(s.x - 1, s.y + 1)
+    },
+  },
+  {
+    id: 'bad-air', title: 'Bad Air', tier: 3, floor: 1, kind: 'lever',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.gas.push(d.i(s.x, s.y))
+      d.fixture('lever', ...d.spot(s.rng, s.before), { links: [{ type: 'vent' }] })
+    },
+  },
+  {
+    id: 'trade-places', title: 'Trade Places', tier: 3, floor: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('skeleton', s.x, s.y)
+      d.creature('goblin', ...d.spot(s.rng, s.after))
+      key(d, s, 'rune')
+    },
+  },
+  {
+    id: 'demon-gate', title: 'Cleansing', tier: 3, floor: 2, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('demon', s.x + 1, s.y + (s.y >= d.h / 2 ? -1 : 1))
+      d.reserve(s.x + 2, s.y)
+      key(d, s, 'vial')
+    },
+  },
+  {
+    id: 'evil-eye', title: 'The Evil Eye', tier: 3, floor: 2, kind: 'item',
+    build: (d, s) => {
+      const top = s.rng.chance(0.5)
+      d.creature('cyclops', s.x, top ? 0 : d.h - 1)
+      for (let r = 0; r < d.h; r++) {
+        d.reserve(s.x - 1, r)
+        d.reserve(s.x, r)
+        d.reserve(s.x + 1, r)
+      }
+      key(d, s, 'smoke')
+    },
+  },
+  {
+    id: 'dark-crossing', title: 'Dark Crossing', tier: 3, floor: 2, kind: 'item',
+    build: (d, s) => {
+      for (let r = 0; r < d.h; r++) d.set(s.x, r, 'shadow')
+      d.creature('wisp', ...d.spot(s.rng, s.after))
+      key(d, s, s.rng.pick(['torch', 'flare'] as const))
+    },
+  },
+  {
+    // The Prism first throws the light away from the crossing. The lever turns it around.
+    id: 'bent-light', title: 'Bent Light', tier: 4, floor: 2, kind: 'lever',
+    build: (d, s) => {
+      const row = Math.max(2, s.y)
+      for (let r = 0; r < d.h; r++) d.set(s.x, r, 'shadow')
+      d.set(s.x - 1, 0, 'wall')
+      d.fixture('torch', s.x - 2, 0)
+      const prism = d.fixture('prism', s.x - 2, row, { turn: 'cw' })
+      d.reserve(s.x - 1, row)
+      d.reserve(s.x + 1, row)
+      d.creature('wisp', ...d.spot(s.rng, s.after, (_, y) => y !== row))
+      d.fixture('lever', ...d.spot(s.rng, s.before), { links: [{ type: 'entity', id: prism.id }] })
+    },
+  },
+  {
+    id: 'reaper-seal', title: 'Seal the Reaper', tier: 4, floor: 2, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('reaper', s.x + 2, s.y)
+      d.reserve(s.x + 1, s.y - 1)
+      d.reserve(s.x + 1, s.y + 1)
+      key(d, s, 'seal')
     },
   },
   {

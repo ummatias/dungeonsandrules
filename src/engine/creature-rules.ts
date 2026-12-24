@@ -1,7 +1,8 @@
 import { BALANCE } from './balance'
 import { creatureName, itemName } from './catalog'
 import { footprint, type Role, type Room } from './evaluate'
-import { around, at, components, DIRS, orth, square, turned, xOf, yOf } from './grid'
+import { around, at, components, DIRS, orth, square, xOf, yOf } from './grid'
+import { floorTurn, trace } from './rays'
 import type { CreatureKind, Dir, HazardCategory, Pickup, RuleId } from './types'
 
 type CreatureRule = (room: Room, role: Role) => void
@@ -18,23 +19,10 @@ function besideIt(rule: RuleId, category: HazardCategory, text: string): Creatur
   }
 }
 
-/** A line of sight that every Mirror turns clockwise. It ends when it would repeat itself. */
-function gaze(room: Room, from: number, start: Dir): number[] {
+/** A line of sight that Mirrors turn clockwise and reflective floor turns its own way. */
+function gaze(room: Room, from: number, dir: Dir): number[] {
   const mirrors = new Set(room.fixtures.filter((f) => f.kind === 'mirror').map((f) => f.at))
-  if (!mirrors.size) return room.sight(from, start)
-  const path: number[] = []
-  const seen = new Set<string>()
-  let dir = start
-  for (let i = from; !seen.has(`${i}${dir}`);) {
-    seen.add(`${i}${dir}`)
-    const ahead = room.sight(i, dir)
-    const mirror = ahead.findIndex((t) => mirrors.has(t))
-    if (mirror < 0) return [...path, ...ahead]
-    path.push(...ahead.slice(0, mirror + 1))
-    i = ahead[mirror]
-    dir = turned(dir, 'cw')
-  }
-  return path
+  return trace(from, dir, (i) => (mirrors.has(i) ? 'cw' : floorTurn(room, i)), (at, d) => room.sight(at, d))
 }
 
 /** Whole rows (or columns) in front of the Titan. Walls do not stop it. */
@@ -92,7 +80,7 @@ export const CREATURE_RULES: Partial<Record<CreatureKind, CreatureRule>> = {
     for (const i of body) room.lethal(role, i, 'R14', 'occupancy', 'The Titan stands here.')
     if (role.source.on === false) return
     for (const i of titanBand(room, body, role.source.dir ?? 'S')) {
-      room.lethal(role, i, 'R14', 'line', `The Titan rules the ${BALANCE.titanBandDepth} rows in front of it, from wall to wall.`)
+      room.lethal(role, i, 'R14', 'aura', `The Titan rules the ${BALANCE.titanBandDepth} rows in front of it, from wall to wall.`)
     }
   },
   witch: (room, role) => {
@@ -128,7 +116,7 @@ export const CREATURE_RULES: Partial<Record<CreatureKind, CreatureRule>> = {
   spider: (room, role) => {
     deadlyTile(room, role)
     for (const dir of DIRS) {
-      for (const i of room.sight(role.creature.at, dir).slice(0, BALANCE.webLength)) {
+      for (const i of room.line(role.creature.at, dir).slice(0, BALANCE.webLength)) {
         if (room.core.cleared.includes(i)) break
         if (room.isEmptyFloor(i)) room.block(i, 'R24', 'line', [role.creature.at], "The Spider's web bars the way.", [role.creature.id])
       }

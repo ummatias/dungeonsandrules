@@ -13,6 +13,7 @@ const TITLES: Readonly<Record<string, string>> = {
   R54: 'Fire', R55: 'Spikes', R56: 'Pit and Bridge',
   // Creatures whose rules the catalogue describes without giving them a number.
   R71: 'Mummy curse', R72: "Witch's curse", R73: 'Ogre reach', R74: 'Demon corruption', R75: 'Cyclops gaze', R76: 'Minotaur lanes', R77: 'Zombie horde',
+  R78: 'Swamp',
 }
 
 export const ruleTitle = (id: RuleId): string => TITLES[id] ?? id

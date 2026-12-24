@@ -36,7 +36,7 @@ export const CREATURES: Partial<Record<CreatureKind, Entry>> = {
   gargoyle: { name: 'Gargoyle', text: 'Its tile is deadly, and so is every creature it can see in its row and column.' },
   ooze: { name: 'Ooze', text: 'Its tile is deadly, and its slime kills on empty floor on the four tiles beside it.' },
   banshee: { name: 'Banshee', text: 'Its tile is deadly, and so is every creature on the eight tiles around it.' },
-  golem: { name: 'Crystal Golem', text: 'Its tile is deadly. Creatures it can see in its row and column cannot be neutralized or calmed.' },
+  golem: { name: 'Crystal Golem', text: 'Its tile is deadly. Neither it nor any creature it sees in its row and column can be silenced or calmed.' },
   thief: { name: 'Thief', text: 'Safe, but Gold and Gems right beside it are deadly to take.' },
   bandit: { name: 'Bandit', text: 'Its tile is deadly. A Vampire beside it turns it into another Vampire.' },
   cultist: { name: 'Cultist', text: 'Safe, until a Vampire beside it turns it into another Vampire.' },
@@ -46,6 +46,9 @@ export const FIXTURES: Partial<Record<FixtureKind, Entry>> = {
   torch: { name: 'Torch', text: 'Lights its row and column until a Wall.' },
   mirror: { name: 'Mirror', text: 'Turns a gaze back along its row and column.' },
   lever: { name: 'Lever', text: 'Switches everything it is linked to, all at once.' },
+  bell: { name: 'Resonance Bell', text: 'Ring it once to silence every creature in its row and column until your next action ends. Walls stop the sound.' },
+  prism: { name: 'Prism', text: 'Turns torchlight that hits it by a quarter turn.' },
+  generator: { name: 'Generator', text: 'Sends power through water and electric floor that touch it, or touch each other. Electric floor kills while powered.' },
 }
 
 export const ITEMS: Partial<Record<ItemKind, Entry>> = {
@@ -56,6 +59,21 @@ export const ITEMS: Partial<Record<ItemKind, Entry>> = {
   mirror: { name: 'Mirror', text: 'Place it on a floor tile next to you. It turns a gaze back along its row and column.' },
   molotov: { name: 'Molotov', text: 'Throw up to 3 tiles. Destroys creatures and loose items on the target and the 8 tiles around it.' },
   frost: { name: 'Frost Bomb', text: 'Throw up to 3 tiles. Freezes Lava on the target and the 8 tiles around it for 3 more actions.' },
+  acid: { name: 'Acid Flask', text: 'Throw up to 3 tiles. Destroys one creature or mechanism, and nothing around it.' },
+  antidote: { name: 'Antidote', text: "Drink it to walk through a Snake's poison in this room." },
+  seal: { name: 'Reaper Seal', text: 'Use on a Reaper within 3 tiles. Only its own tile stays deadly.' },
+  vial: { name: 'Cleansing Vial', text: 'Use on a Demon or a tile it corrupts, within 3 tiles. The corruption is gone, but the Demon still kills.' },
+  firebomb: { name: 'Fire Bomb', text: "Throw up to 3 tiles. Burns webs, planks and dry moss in a 3x3 area, and ends a Troll's healing. Creatures survive." },
+  smoke: { name: 'Smoke Bomb', text: "Drop it on or next to you. Creatures cannot see through a 3x3 cloud until your next action ends." },
+  displacement: { name: 'Displacement Scroll', text: 'Jump at once to a safe, empty tile within 3 tiles, even through Walls.' },
+  flare: { name: 'Emergency Flare', text: 'Lights your row and column until a Wall, for 3 more actions.' },
+  shield: { name: 'Mirror Shield', text: "Stops one Cyclops' gaze or Witch's curse in every room. Lasts the whole run." },
+  mask: { name: 'Mask', text: 'Walk over two or more identical deadly creatures that stand side by side. Lasts the whole run.' },
+  boots: { name: 'Boots of the Bridge', text: 'Jump over exactly one deadly tile onto a safe one. Last the whole run.' },
+  gloves: { name: 'Insulated Gloves', text: 'Electric floor cannot hurt you. They wear out when you leave the room.' },
+  hourglass: { name: 'Hourglass', text: 'Holds gas, fire, ice and other timers still for this turn and the next.' },
+  rune: { name: 'Rune of Exchange', text: 'Swaps two different creatures anywhere in the room. Great creatures resist it.' },
+  bow: { name: 'Bow', text: 'Taking it silences every deadly creature exactly 5 tiles away in your row and column, even behind Walls.' },
 }
 
 export const TERRAIN: Partial<Record<Terrain, Entry>> = {
@@ -70,6 +88,18 @@ export const TERRAIN: Partial<Record<Terrain, Entry>> = {
   door: { name: 'Closed Door', text: 'Blocks movement, light and lines of sight.' },
   door_open: { name: 'Open Door', text: 'Safe to pass.' },
   exit: { name: 'Exit', text: 'Reach it to clear the room.' },
+  swamp: { name: 'Swamp', text: 'Deadly.' },
+  pit: { name: 'Pit', text: 'Deadly, unless a Bridge covers it.' },
+  moss: { name: 'Moss', text: 'Safe ground. Too damp to burn.' },
+  drymoss: { name: 'Dry Moss', text: 'Safe, but fire catches on it.' },
+  planks: { name: 'Planks', text: 'Safe, but fire catches on them.' },
+  burning: { name: 'Fire', text: 'Deadly until it burns out.' },
+  ash: { name: 'Ash', text: 'Safe ground.' },
+  water: { name: 'Deep Water', text: 'You cannot cross it. It carries electricity.' },
+  electric: { name: 'Electric Floor', text: 'Deadly while a working Generator is connected through water or other electric floor.' },
+  reflect_cw: { name: 'Reflective Floor', text: 'Safe. Turns light and gazes a quarter turn clockwise.' },
+  reflect_ccw: { name: 'Reflective Floor', text: 'Safe. Turns light and gazes a quarter turn counterclockwise.' },
+  plate: { name: 'Pressure Plate', text: 'Stepping on it switches everything it is linked to.' },
 }
 
 export const creatureName = (k: CreatureKind): string => CREATURES[k]?.name ?? k

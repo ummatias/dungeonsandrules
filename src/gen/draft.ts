@@ -53,6 +53,8 @@ export class Draft {
 
   private claim(x: number, y: number): number {
     const i = this.i(x, y)
+    // Something solid already fills this tile.
+    if (['wall', 'water', 'pit', 'swamp'].includes(this.terrain[i])) throw new DoesNotFit(`filled (${x}, ${y})`)
     if (this.entities.some((e) => e.at === i) || i === this.player) throw new DoesNotFit(`occupied (${x}, ${y})`)
     this.reserved.add(i)
     return i

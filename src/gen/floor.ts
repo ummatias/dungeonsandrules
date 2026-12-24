@@ -108,4 +108,9 @@ export function roomTier(room: FloorRoom, floor: number, adjust: number): number
   return Math.max(1, Math.min(6, Math.floor(tier)))
 }
 
-export const TOOL_REWARDS: readonly ItemKind[] = ['molotov', 'frost', 'torch', 'mirror']
+/** Tools offered as rewards, by the floor that first offers them. */
+export const TOOLS_BY_FLOOR: readonly (readonly ItemKind[])[] = [
+  ['molotov', 'frost', 'torch', 'mirror', 'acid', 'displacement'],
+  ['firebomb', 'hourglass', 'rune', 'antidote'],
+  ['smoke', 'flare', 'seal', 'vial'],
+]

@@ -83,7 +83,7 @@ kbd { font: inherit; font-size: .8125rem; color: var(--bone-dim); }
 .pad button { min-height: 48px; padding: 0; font-size: 1.25rem; }
 
 @media (max-width: 1000px) { .room { grid-template-columns: minmax(0, 1fr) 312px; } }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1000px) and (orientation: portrait) {
   .room { grid-template: "bar" auto "play" minmax(230px, 1fr) "side" minmax(0, 30dvh) "controls" auto / minmax(0, 1fr); }
   .bar { padding: 6px 8px 6px 14px; gap: 8px; }
   .bar h1 { font-size: 1.625rem; }
@@ -160,7 +160,7 @@ dialog[open] { display: grid; gap: 16px; }
 dialog::backdrop { background: #0e0b14cc; }
 
 @media (max-width: 1000px) { .map { grid-template-columns: minmax(0, 1fr) 312px; } }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1000px) and (orientation: portrait) {
   .map { grid-template: "bar" auto "chart" minmax(0, 1fr) "side" auto / minmax(0, 1fr); }
   .chart { min-width: 0; height: 900px; }
   .map .side { padding: 14px 16px 16px; }
@@ -179,3 +179,11 @@ dialog::backdrop { background: #0e0b14cc; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; transition: none; } }
 
 .cause.omen { background: #43300f; color: var(--bone); }
+
+/* A narrow satchel shows icons only. Choosing a tool still names it in the rule card. */
+@media (max-width: 760px) {
+  .satchel { display: flex; flex-wrap: wrap; gap: 6px; overflow: visible; max-height: 112px; overflow-y: auto; }
+  .satchel .item { flex: none; position: relative; width: 50px; min-width: 0; height: 50px; min-height: 0; padding: 0; display: grid; place-items: center; }
+  .satchel .item > span:not(.icon), .satchel .item kbd { display: none; }
+  .satchel .item small { position: absolute; right: 4px; bottom: 2px; color: var(--bone); }
+}

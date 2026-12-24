@@ -1,5 +1,7 @@
 import Phaser from 'phaser'
 import { evaluate } from '../engine/evaluate'
+import { nextGas } from '../engine/terrain-rules'
+import { exposure } from '../engine/wards'
 import { forecast } from '../engine/turn-changes'
 import { xOf, yOf } from '../engine/grid'
 import type { GameEvent, World } from '../engine/types'
@@ -102,6 +104,7 @@ export class Board {
       this.put(actor, e.at, e.type === 'creature' && e.kind === 'titan')
       const status = creatures.get(e.id)
       actor.image.clearTint().setAlpha(kept && !kept.has(`${e.id}/${e.kind}/${e.at}`) ? 0.3 : 1)
+      if (e.type === 'fixture' && e.kind === 'bell' && !e.on) actor.image.setTint(STONE)
       if (status?.petrified) actor.image.setTint(STONE)
       else if (status?.neutralized) actor.image.setTint(0x9fd8c8)
     }
@@ -143,7 +146,7 @@ export class Board {
           break
         case 'throw':
           await this.lob(after.player, e.at, `i_${e.kind}`)
-          await this.burst(e.area, e.kind === 'frost' ? 0xa9dcf0 : e.kind === 'smoke' ? 0xa2a5b6 : 0xf79a6b)
+          await this.burst(e.area, e.kind === 'frost' ? 0xa9dcf0 : e.kind === 'smoke' ? 0xa2a5b6 : e.kind === 'acid' || e.kind === 'vial' ? 0xb7d46f : 0xf79a6b)
           break
         case 'collect':
           await this.rise(`i_${e.kind}`, e.at)
@@ -161,6 +164,12 @@ export class Board {
           break
         case 'revive':
           await this.burst([e.at], 0xb7d46f)
+          break
+        case 'swap':
+          await this.burst([e.a, e.b], 0xd6a0dc)
+          break
+        case 'use':
+          await this.burst([after.player], 0xf3c34a)
           break
         case 'shield':
           await this.burst([after.player], 0xa9dcf0)
@@ -247,9 +256,11 @@ export class Board {
       if (t.blocked.some((c) => c.rule === 'R24')) add('o_web', i)
       else if (t.blocked.some((c) => c.category !== 'terrain')) add('o_blocked', i)
       // Ground that is itself the hazard keeps its own look, so a source differs from the tiles it threatens.
-      if (t.deadly.length) add(t.deadly.some((c) => c.category === 'terrain' && c.from[0] === i) ? 'o_deadly_edge' : 'o_deadly', i)
+      if (t.deadly.length && !exposure(world, i).deadly.length) add('o_safe', i)
+      else if (t.deadly.length) add(t.deadly.some((c) => c.category === 'terrain' && c.from[0] === i) ? 'o_deadly_edge' : 'o_deadly', i)
       else if (t.countered.length) add('o_safe', i)
     })
+    if (world.status === 'playing') for (const i of nextGas(core)) if (!core.gas.includes(i)) add('o_omen', i, DEPTH.mark)
     if (world.status === 'playing') for (const e of forecast(world)) {
       if (!('at' in e)) continue
       add('o_omen', e.at, DEPTH.mark)

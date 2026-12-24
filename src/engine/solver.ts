@@ -1,7 +1,9 @@
 import { BALANCE } from './balance'
-import { footprint } from './evaluate'
-import { DIRS, orth, square, xOf, yOf } from './grid'
-import { step, TREASURE } from './step'
+import { evaluate, footprint } from './evaluate'
+import { chebyshev, DIRS, orth, square, xOf, yOf } from './grid'
+import { demonsBehind, TREASURE } from './items'
+import { step } from './step'
+import { nextGas } from './terrain-rules'
 import { forecast } from './turn-changes'
 import type { Action, Core, ItemKind, World } from './types'
 
@@ -62,8 +64,9 @@ export function usefulActions(world: World): Action[] {
   if (isChanging(world)) actions.push({ type: 'wait' })
   const beside = orth(core, player)
   for (const e of core.entities) {
-    if (e.type === 'fixture' && e.kind === 'lever' && beside.includes(e.at)) actions.push({ type: 'interact', target: e.at })
+    if (e.type === 'fixture' && (e.kind === 'lever' || (e.kind === 'bell' && e.on)) && beside.includes(e.at)) actions.push({ type: 'interact', target: e.at })
   }
+  if (world.inventory.boots) actions.push(...DIRS.map((dir): Action => ({ type: 'jump', dir })))
   for (const item of Object.keys(world.inventory) as ItemKind[]) {
     if (world.inventory[item]) actions.push(...itemActions(world, item))
   }
@@ -72,7 +75,7 @@ export function usefulActions(world: World): Action[] {
 
 /** True when the room can change while the player only waits. */
 function isChanging(world: World): boolean {
-  return world.core.timers.length > 0 || forecast(world).length > 0
+  return world.core.timers.length > 0 || forecast(world).length > 0 || nextGas(world.core) !== world.core.gas
 }
 
 function itemActions(world: World, item: ItemKind): Action[] {
@@ -91,18 +94,52 @@ function itemActions(world: World, item: ItemKind): Action[] {
       }).map(use)
     case 'frost':
       return distinct(square(core, player, BALANCE.throwRange), (t) => square(core, t, 1).filter((i) => core.terrain[i] === 'lava').join()).map(use)
+    case 'firebomb': {
+      const { tiles } = evaluate(core)
+      return distinct(square(core, player, BALANCE.throwRange), (t) => square(core, t, 1).filter((i) =>
+        core.terrain[i] === 'planks' || core.terrain[i] === 'drymoss' || tiles[i].blocked.some((c) => c.rule === 'R24')
+        || core.entities.some((e) => e.kind === 'troll' && e.at === i)).join()).map(use)
+    }
+    case 'acid':
+      return core.entities.filter((e) => e.type === 'creature' || (e.type === 'fixture' && e.kind !== 'lever'))
+        .map((e) => footprint(core, e).find((i) => chebyshev(core, i, player) <= BALANCE.throwRange)).filter((i) => i !== undefined).map(use)
+    case 'seal':
+      return core.entities.filter((e) => e.kind === 'reaper').map((e) => use(e.at))
+    case 'vial':
+      return core.entities.some((e) => e.kind === 'demon')
+        ? distinct(square(core, player, BALANCE.throwRange), (t) => demonsBehind(core, t).map((d) => d.id).join()).map(use) : []
+    case 'antidote':
+      return world.antidote || !core.entities.some((e) => e.kind === 'snake') ? [] : [use(player)]
+    case 'smoke':
+      return core.entities.some((e) => e.type === 'creature' && SEEING.has(e.kind)) ? square(core, player, 1).map(use) : []
+    case 'displacement':
+      return square(core, player, BALANCE.teleportRange).map(use)
+    case 'flare': {
+      const lines = placementLines(core, 'torch')
+      return lines.size ? [use(player)] : []
+    }
+    case 'hourglass':
+      return core.timers.length || nextGas(core) !== core.gas ? [use(player)] : []
+    case 'rune': {
+      const all = core.entities.filter((e) => e.type === 'creature')
+      return all.flatMap((a, n) => all.slice(n + 1).filter((b) => b.kind !== a.kind).map((b): Action => ({ type: 'use', item, target: a.at, target2: b.at })))
+    }
     default:
       return []
   }
 }
+
+/** Creatures whose rules depend on what they see. */
+const SEEING: ReadonlySet<string> = new Set(['medusa', 'mimic', 'witch', 'cyclops', 'minotaur', 'gargoyle', 'golem'])
 
 /**
  * Columns (x) and rows (-1 - y) where a placed Torch or Mirror could ever matter. Walls are ignored, because
  * a door may open later. That keeps "unsolvable" a proof rather than a guess.
  */
 const placementLines = perCore((core: Core, item: 'torch' | 'mirror'): ReadonlySet<number> => {
-  // A turned Cyclops gaze can reach any row or column, so nothing can be ruled out.
-  if (item === 'mirror' && core.entities.some((e) => e.kind === 'cyclops')) return new Set(core.terrain.map((_, i) => xOf(core, i)))
+  // Once something can bend a ray, it can reach any row or column, so nothing can be ruled out.
+  const bends = core.terrain.some((t) => t === 'reflect_cw' || t === 'reflect_ccw') || core.entities.some((e) => e.kind === 'prism')
+  if (bends || (item === 'mirror' && core.entities.some((e) => e.kind === 'cyclops'))) return new Set(core.terrain.map((_, i) => xOf(core, i)))
   const spots = item === 'mirror'
     ? core.entities.filter((e) => e.kind === 'medusa').map((e) => e.at)
     : [
@@ -144,7 +181,7 @@ function coreKey(core: Core): string {
     const entities = core.entities
       .filter((e) => cursed || e.type !== 'pickup' || !TREASURE.has(e.kind))
       .map((e) => (e.type === 'pickup' ? `${e.kind}@${e.at}`
-        : e.type === 'fixture' ? `${e.kind}@${e.at}${e.on ? '+' : '-'}`
+        : e.type === 'fixture' ? `${e.kind}@${e.at}${e.on ? '+' : '-'}${e.turn ?? ''}`
           : `${e.kind}@${e.at}${e.neutral ?? ''}${e.burned ? 'b' : ''}${e.on ?? ''}`))
       .sort()
     const timers = core.timers.map((t) => `${t.kind}@${t.at}:${t.left}`).sort()
