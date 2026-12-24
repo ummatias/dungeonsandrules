@@ -1,0 +1,13 @@
+# Spartan AI config (contains API keys)
+.spartan/ai.env
+# Dependencies and build output
+node_modules/
+dist/
+test-results/
+playwright-report/
+art/out/
+# Third-party tool with its own repository
+pxl/
+# Local secrets and settings
+.env*
+.claude/settings.local.json
