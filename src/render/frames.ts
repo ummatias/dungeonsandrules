@@ -1,16 +1,15 @@
 import atlasImage from '../assets/atlas.png'
 import atlasData from '../assets/atlas.json'
-import type { Entity } from '../engine/types'
+import { content, type Kind } from '../grid/content'
 
 interface Frame { readonly frame: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
 
-export const ATLAS_IMAGE: string = atlasImage
-export const ATLAS_DATA = atlasData
+const ATLAS_IMAGE: string = atlasImage
 const frames = atlasData.frames as Record<string, Frame>
 const { w: sheetW, h: sheetH } = atlasData.meta.size
 
 /** The frames of a sprite, in order. Still sprites have one. */
-export function framesOf(name: string): string[] {
+function framesOf(name: string): string[] {
   if (name in frames) return [name]
   const list: string[] = []
   while (`${name}_${list.length}` in frames) list.push(`${name}_${list.length}`)
@@ -18,23 +17,24 @@ export function framesOf(name: string): string[] {
   return list
 }
 
-export function spriteOf(e: Entity): string {
-  if (e.type === 'creature') return `c_${e.kind}`
-  if (e.type === 'pickup') return `i_${e.kind}`
-  return (e.kind === 'lever' || e.kind === 'generator') && e.on ? `f_${e.kind}_on` : `f_${e.kind}`
+export function spriteOf(kind: Kind): string {
+  const { holds } = content(kind)
+  if ('creature' in holds) return `c_${holds.creature}`
+  if ('item' in holds) return `i_${holds.item}`
+  if ('fixture' in holds) return holds.fixture === 'generator' ? 'f_generator_on' : `f_${holds.fixture}`
+  return `g_${kind}`
 }
 
-/** An atlas sprite as an HTML element, at a whole-number scale. Decorative: text next to it carries the meaning. */
-export function icon(name: string, scale = 2, className = ''): HTMLElement {
+/** An atlas sprite as an HTML element. The CSS variable --k sets its whole-number scale. Decorative: the name beside it carries the meaning. */
+export function icon(name: string): HTMLElement {
   const { x, y, w, h } = frames[framesOf(name)[0]].frame
   const el = document.createElement('span')
-  el.className = `icon ${className}`.trim()
+  el.className = 'icon'
   el.setAttribute('aria-hidden', 'true')
+  const px = (n: number): string => `calc(${n}px * var(--k))`
   Object.assign(el.style, {
-    width: `${w * scale}px`, height: `${h * scale}px`,
-    backgroundImage: `url(${ATLAS_IMAGE})`,
-    backgroundPosition: `-${x * scale}px -${y * scale}px`,
-    backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
+    width: px(w), height: px(h), backgroundImage: `url(${ATLAS_IMAGE})`,
+    backgroundPosition: `${px(-x)} ${px(-y)}`, backgroundSize: `${px(sheetW)} ${px(sheetH)}`,
   })
   return el
 }

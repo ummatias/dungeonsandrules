@@ -1,0 +1,362 @@
+import { evaluate } from '../engine/evaluate'
+import { next, orth, xOf, yOf } from '../engine/grid'
+import type { Dir } from '../engine/types'
+import { content, KINDS, type Kind } from '../grid/content'
+import type { Page } from '../grid/page'
+import { explain, whySafe, type Reason } from '../grid/play'
+import { ruleTitle } from '../engine/rules'
+import { icon } from '../render/frames'
+import {
+  FLOOR_NAMES, gridOf, mark, reasonsFor, retry, settledOf, stepTo, treasure, worldOf, type FloorResult, type Mark, type RunState,
+} from '../run/run'
+import { h, fill } from './dom'
+import { art, face, pencil } from './sheet'
+
+const KEYS: Readonly<Record<string, Dir>> = {
+  ArrowUp: 'N', ArrowRight: 'E', ArrowDown: 'S', ArrowLeft: 'W', w: 'N', d: 'E', s: 'S', a: 'W',
+}
+const ZOOM_KEY = 'rulesanddungeons.zoom'
+
+interface Options {
+  readonly get: () => RunState
+  readonly set: (run: RunState) => void
+  readonly hint?: string
+  readonly onNext: () => void
+  readonly onNew: () => void
+  readonly onTitle: () => void
+}
+
+/** One floor: the page, the rule of the cell being read, and the rules in use. */
+export class GridScreen {
+  readonly root: HTMLElement
+  private readonly page: Page
+  private readonly cells: HTMLButtonElement[]
+  private readonly line: ReturnType<typeof pencil>
+  private readonly card = h('section', { class: 'card', 'aria-label': 'Selected cell' })
+  private readonly status = h('p', { class: 'status', role: 'status' })
+  private readonly stats = h('p', { class: 'stats' })
+  /** The cell the keyboard is on. */
+  private cursor: number
+  /** The cell under the mouse, read without moving the cursor. */
+  private peek = -1
+  /** A bar the player just ran into. */
+  private bump: { tile: number; reasons: readonly Reason[] } | null = null
+  private spotted: Kind | null = null
+  private pointer = 'mouse'
+  private mouse = ''
+
+  constructor(private readonly options: Options) {
+    this.page = gridOf(this.run).page
+    this.cursor = worldOf(this.run).player
+    this.line = pencil(this.page)
+    this.cells = this.page.cells.map((kind, i) => h('button', {
+      class: `cell k-${kind}`, role: 'gridcell', tabindex: -1, 'data-tile': i,
+      onpointerdown: (e: PointerEvent) => { this.pointer = e.pointerType },
+      onpointermove: (e: PointerEvent) => this.hover(e, i),
+      onclick: () => this.press(i),
+      oncontextmenu: (e: Event) => { e.preventDefault(); if (this.pointer === 'mouse') this.cycle(i) },
+    }))
+    const rows = Array.from({ length: this.page.h }, (_, y) => h('div', { role: 'row', class: 'row' },
+      h('span', { class: 'number', role: 'rowheader' }, String(y + 1)), ...this.cells.slice(y * this.page.w, (y + 1) * this.page.w)))
+    const sheet = h('div', {
+      class: 'cells numbered', role: 'grid', 'aria-label': FLOOR_NAMES[this.run.floor], style: `--cols:${this.page.w}`,
+      onpointerleave: () => this.look(-1), onkeydown: (e: KeyboardEvent) => this.key(e),
+    }, ...rows, this.line.el)
+    this.root = h('main', { class: 'floor' },
+      h('header', { class: 'bar' },
+        h('div', {}, h('p', { class: 'place' }, `Floor ${this.run.floor + 1} of 3`), h('h1', {}, FLOOR_NAMES[this.run.floor])),
+        this.stats,
+        h('div', { class: 'tools' },
+          h('button', { class: 'quiet zoom', onclick: () => this.zoom() }, 'Zoom'),
+          h('button', { class: 'quiet', onclick: () => this.again() }, 'Start over'),
+          h('button', { class: 'quiet', onclick: options.onTitle }, 'Menu'))),
+      h('div', { class: 'desk' }, sheet),
+      h('aside', { class: 'side' }, this.status, this.card, this.rules()))
+    if (localStorage.getItem(ZOOM_KEY) === 'small') this.root.classList.add('small')
+    this.status.textContent = options.hint ?? ''
+    this.render()
+  }
+
+  /** Call once the screen is on the page. */
+  focus(): void {
+    this.cells[this.cursor].focus({ preventScroll: true })
+    this.cells[this.cursor].scrollIntoView({ block: 'center' })
+  }
+
+  private get run(): RunState {
+    return this.options.get()
+  }
+
+  /** Scrolling moves cells under a resting mouse. Only a mouse that really moved counts as pointing. */
+  private hover(e: PointerEvent, tile: number): void {
+    const at = `${e.clientX},${e.clientY}`
+    if (e.pointerType !== 'mouse' || at === this.mouse) return
+    const first = this.mouse === ''
+    this.mouse = at
+    if (!first || e.movementX || e.movementY) this.look(tile)
+  }
+
+  private look(tile: number): void {
+    if (tile === this.peek) return
+    this.peek = tile
+    this.renderCard()
+    this.renderAim()
+  }
+
+  /** A mouse has already shown the rule by hovering, so one click steps. Touch reads first and steps on the second tap. */
+  private press(tile: number): void {
+    const read = this.pointer === 'mouse' || this.cursor === tile
+    if (read && this.run.phase === 'playing' && orth(this.page, worldOf(this.run).player).includes(tile)) this.step(tile)
+    else this.select(tile)
+  }
+
+  private select(tile: number): void {
+    this.cursor = tile
+    this.bump = null
+    this.render()
+    this.cells[tile].focus({ preventScroll: true })
+    this.cells[tile].scrollIntoView({ block: 'nearest' })
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const name = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    const dir = KEYS[name]
+    this.peek = -1
+    if (dir && (e.shiftKey || this.run.phase !== 'playing')) {
+      const to = next(this.page, this.cursor, dir)
+      if (to >= 0) this.select(to)
+    } else if (dir) {
+      const to = next(this.page, worldOf(this.run).player, dir)
+      // Holding a key only runs along cells already walked, never into the unknown.
+      const known = this.run.walked.includes(to) || this.run.earlier.includes(to)
+      if (to >= 0 && (!e.repeat || known)) this.step(to)
+    } else if (name === 'Enter' || name === ' ') {
+      if (!e.repeat) this.step(this.cursor)
+    } else if (name === 'x') this.mark(this.cursor, 'deadly')
+    else if (name === 'c') this.mark(this.cursor, 'safe')
+    else return
+    e.preventDefault()
+  }
+
+  private step(tile: number): void {
+    if (this.run.phase !== 'playing') return
+    if (tile === worldOf(this.run).player) return
+    if (this.run.marks[tile] === 'deadly' && orth(this.page, worldOf(this.run).player).includes(tile)) {
+      this.select(tile)
+      this.status.textContent = 'You marked this cell deadly. Remove the mark if you want to step on it.'
+      return
+    }
+    const { run, outcome } = stepTo(this.run, tile)
+    this.options.set(run)
+    this.bump = null
+    this.status.textContent = ''
+    if (outcome.type === 'refused') {
+      this.status.textContent = outcome.reason
+      return
+    }
+    if (outcome.type === 'barred') {
+      this.bump = { tile, reasons: reasonsFor(run, tile, outcome) }
+      this.status.textContent = `The way into ${content(this.page.cells[tile]).name} is barred.`
+      this.cursor = tile
+    } else {
+      this.cursor = worldOf(run).player
+      const got = outcome.events.find((e) => e.type === 'collect')
+      if (got && run.phase === 'playing') this.status.textContent = `${content(this.page.cells[tile]).name}: done.`
+    }
+    this.render()
+    const ended = this.card.querySelector<HTMLElement>('.primary')
+    const focus = run.phase === 'playing' ? this.cells[worldOf(run).player] : ended ?? this.cells[this.cursor]
+    focus.focus({ preventScroll: true })
+    this.cells[this.cursor].scrollIntoView({ block: 'nearest' })
+  }
+
+  private again(): void {
+    if (this.run.phase === 'cleared' || this.run.phase === 'won' || !this.run.walked.length) return
+    this.options.set(retry(this.run))
+    this.bump = null
+    this.status.textContent = ''
+    this.cursor = worldOf(this.run).player
+    this.render()
+    this.focus()
+  }
+
+  private mark(tile: number, as: Mark): void {
+    if (this.run.phase !== 'playing' || content(this.page.cells[tile]).looks === 'wall') return
+    this.options.set(mark(this.run, tile, as))
+    this.render()
+  }
+
+  private cycle(tile: number): void {
+    const now = this.run.marks[tile]
+    this.mark(tile, now === 'deadly' ? 'safe' : now === 'safe' ? 'safe' : 'deadly')
+  }
+
+  private zoom(): void {
+    const small = this.root.classList.toggle('small')
+    try {
+      localStorage.setItem(ZOOM_KEY, small ? 'small' : 'large')
+    } catch {
+      // The choice then lasts until the page closes.
+    }
+    this.cells[this.cursor].scrollIntoView({ block: 'center' })
+  }
+
+  private render(): void {
+    const { run, page } = this
+    const world = worldOf(run)
+    const over = run.phase === 'cleared' || run.phase === 'won'
+    const tiles = over ? evaluate(settledOf(run).world.core).tiles : null
+    const sources = new Set(this.reasons().flatMap((r) => r.from))
+    const walked = new Set(run.walked)
+    this.cells.forEach((el, i) => {
+      const kind = page.cells[i]
+      const here = i === world.player
+      const flags = {
+        here, walked: walked.has(i), fatal: here && run.phase === 'dead', source: sources.has(i) && !here,
+        'mark-safe': run.marks[i] === 'safe', 'mark-deadly': run.marks[i] === 'deadly',
+        'found-deadly': run.found[i] === 'deadly', 'found-barred': run.found[i] === 'barred',
+        // Only after the floor is cleared.
+        lethal: Boolean(tiles?.[i].deadly.length) && !walked.has(i), bars: Boolean(tiles?.[i].blocked.length) && content(kind).looks !== 'wall',
+      }
+      for (const [name, on] of Object.entries(flags)) el.classList.toggle(name, on)
+      el.tabIndex = i === this.cursor ? 0 : -1
+      const notes = [
+        here && 'you are here', run.marks[i] && `marked ${run.marks[i]}`, run.found[i] && `found to be ${run.found[i]}`, walked.has(i) && !here && 'walked',
+      ].filter(Boolean)
+      el.setAttribute('aria-label', [`${content(kind).name}, row ${yOf(page, i) + 1}, column ${xOf(page, i) + 1}`, ...notes].join(', '))
+      const look = here ? (run.phase === 'dead' ? 'fallen' : 'hero') : 'face'
+      if (el.dataset.look !== look) {
+        el.dataset.look = look
+        const parts = face(kind)
+        if (here) parts[0].replaceChildren(icon(run.phase === 'dead' ? 'hero_fallen' : 'hero_front'))
+        el.replaceChildren(...parts)
+      }
+    })
+    this.line.draw(run.earlier.length ? [page.cells.indexOf('start'), ...run.earlier] : [], [page.cells.indexOf('start'), ...run.walked])
+    this.root.classList.toggle('over', over)
+    fill(this.stats, h('span', {}, `Attempt ${run.attempts}`), run.bumps > 0 && h('span', {}, `Wrong turns ${run.bumps}`),
+      h('span', { class: 'purse' }, icon('i_gold'), h('span', { 'aria-label': 'Treasure' }, String(treasure(world)))))
+    this.renderCard()
+    this.renderAim()
+  }
+
+  private reasons(): readonly Reason[] {
+    if (this.run.phase === 'dead') return reasonsFor(this.run, worldOf(this.run).player)
+    return this.bump?.reasons ?? []
+  }
+
+  /** Tints the row and column of the cell being read, which is what most rules look along. */
+  private renderAim(): void {
+    const at = this.peek >= 0 ? this.peek : this.cursor
+    this.cells.forEach((el, i) => {
+      el.classList.toggle('inline', this.run.phase === 'playing' && i !== at && (xOf(this.page, i) === xOf(this.page, at) || yOf(this.page, i) === yOf(this.page, at)))
+      el.classList.toggle('spot', this.spotted !== null && this.page.cells[i] === this.spotted)
+    })
+  }
+
+  private renderCard(): void {
+    const { run } = this
+    if (run.phase === 'dead') return this.deathCard()
+    const over = run.phase === 'cleared' || run.phase === 'won'
+    if (over && (this.peek < 0 || this.peek === worldOf(run).player) && this.cursor === worldOf(run).player) return this.clearedCard()
+
+    const tile = this.peek >= 0 ? this.peek : this.cursor
+    const kind = this.page.cells[tile]
+    const near = orth(this.page, worldOf(run).player).includes(tile)
+    const wall = content(kind).looks === 'wall'
+    const reasons = this.bump?.tile === tile ? this.bump.reasons : over ? this.answer(tile) : []
+    fill(this.card,
+      h('div', { class: 'subject' }, art(kind), h('div', {},
+        h('h2', {}, content(kind).name), h('p', { class: 'where' }, `Row ${yOf(this.page, tile) + 1}, column ${xOf(this.page, tile) + 1}`))),
+      h('p', {}, content(kind).rule),
+      ...reasons.map(reasonBox),
+      over && !reasons.length && !wall && this.safeBox(tile),
+      !over && run.found[tile] && !reasons.length && h('p', { class: 'found' }, run.found[tile] === 'deadly' ? 'This cell killed you before.' : 'You found this cell barred.'),
+      !over && !wall && tile !== worldOf(run).player && h('div', { class: 'actions' },
+        near && h('button', { class: 'primary', onclick: () => this.step(tile) }, 'Step here'),
+        h('button', { 'aria-pressed': String(run.marks[tile] === 'safe'), onclick: () => this.mark(tile, 'safe') }, 'Mark safe'),
+        h('button', { 'aria-pressed': String(run.marks[tile] === 'deadly'), onclick: () => this.mark(tile, 'deadly') }, 'Mark deadly')),
+      over && h('div', { class: 'actions' }, h('button', { onclick: () => this.select(worldOf(run).player) }, 'Back to the result')))
+  }
+
+  /** Why a cell was deadly or barred, for studying a cleared page. */
+  private answer(tile: number): Reason[] {
+    const { world, past } = settledOf(this.run)
+    if (content(this.page.cells[tile]).looks === 'wall' || this.run.walked.includes(tile)) return []
+    const { deadly, blocked } = evaluate(world.core).tiles[tile]
+    return explain(this.page, past, blocked.length ? blocked : deadly, deadly.length || blocked.length ? tile : -1)
+  }
+
+  private safeBox(tile: number): HTMLElement {
+    const { world, past } = settledOf(this.run)
+    const { deadly } = evaluate(world.core).tiles[tile]
+    const why = deadly.length ? ['It was deadly at first. An item you stepped on changed that.'] : whySafe(this.page, past, world, tile).map((r) => r.text)
+    return h('div', { class: 'reason fine' }, h('strong', {}, 'This cell was safe'), ...why.map((t) => h('p', {}, t)))
+  }
+
+  private deathCard(): void {
+    const kind = this.page.cells[worldOf(this.run).player]
+    fill(this.card,
+      h('h2', { class: 'big' }, 'You died'),
+      h('p', {}, `On ${content(kind).name}, after ${this.run.walked.length} ${this.run.walked.length === 1 ? 'step' : 'steps'}.`),
+      ...this.reasons().map(reasonBox),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => this.again() }, 'Try again from Start')),
+      h('p', { class: 'where' }, 'The page stays the same, and so do your marks.'))
+  }
+
+  private clearedCard(): void {
+    const { run } = this
+    const won = run.phase === 'won'
+    fill(this.card,
+      h('h2', { class: 'big' }, won ? 'You made it out' : 'Floor cleared'),
+      results(won ? run.results : run.results.slice(-1)),
+      h('p', {}, 'The page now shows its answers. Point at any cell to see why it was safe or deadly.'),
+      h('p', { class: 'where' }, `Seed: ${run.seed}`),
+      h('div', { class: 'actions' }, won
+        ? h('button', { class: 'primary', onclick: this.options.onNew }, 'Start a new run')
+        : h('button', { class: 'primary', onclick: this.options.onNext }, `On to ${FLOOR_NAMES[run.floor + 1]}`)))
+  }
+
+  /** The rules of everything on this page. Choosing one points out its cells. */
+  private rules(): HTMLElement {
+    const count = new Map<Kind, number>()
+    for (const k of this.page.cells) count.set(k, (count.get(k) ?? 0) + 1)
+    const groups: [string, (k: Kind) => boolean][] = [
+      ['Creatures', (k) => 'creature' in content(k).holds],
+      ['Items', (k) => 'item' in content(k).holds || 'fixture' in content(k).holds],
+      ['Ground', (k) => 'terrain' in content(k).holds],
+    ]
+    const buttons: [Kind, HTMLButtonElement][] = []
+    const row = (k: Kind): HTMLElement => {
+      const button = h('button', { 'aria-pressed': 'false', onclick: () => {
+        this.spotted = this.spotted === k ? null : k
+        for (const [kind, el] of buttons) el.setAttribute('aria-pressed', String(kind === this.spotted))
+        this.renderAim()
+      } }, art(k), h('span', {}, h('strong', {}, content(k).name, h('em', {}, ` ×${count.get(k)}`)), content(k).rule))
+      buttons.push([k, button])
+      return h('li', {}, button)
+    }
+    const early = ['orc', 'vampire', 'giant'].some((k) => count.has(k as Kind))
+    return h('section', { class: 'rules' },
+      h('h2', {}, 'The rules here'),
+      early && h('p', { class: 'early' }, 'Fights, bites and crushing are over before your first step. The page still shows who stood there.'),
+      ...groups.flatMap(([title, of]) => {
+        const kinds = KINDS.filter((k) => count.has(k) && of(k) && k !== 'start' && k !== 'exit')
+        return kinds.length ? [h('h3', {}, title), h('ul', {}, ...kinds.map(row))] : []
+      }),
+      h('h3', {}, 'Controls'),
+      h('p', { class: 'keys' }, 'Arrow keys or WASD step. Shift with an arrow looks around without stepping. X marks a cell deadly, C marks it safe, and so does a right click.'))
+  }
+}
+
+const reasonBox = (r: Reason): HTMLElement => h('p', { class: 'reason' }, h('strong', {}, ruleTitle(r.rule)), r.text)
+
+function results(list: readonly FloorResult[]): HTMLElement {
+  const head = ['Attempts', 'Wrong turns', 'Steps', 'Treasure']
+  return h('table', {},
+    h('thead', {}, h('tr', {}, list.length > 1 && h('th', { scope: 'col' }, 'Floor'), ...head.map((t) => h('th', { scope: 'col' }, t)))),
+    h('tbody', {}, ...list.map((r, i) => h('tr', {}, list.length > 1 && h('th', { scope: 'row' }, String(i + 1)),
+      ...[r.attempts, r.bumps, r.steps, r.treasure].map((n) => h('td', {}, String(n)))))))
+}
+

@@ -1,17 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { CREATURES, FIXTURES, ITEMS, TERRAIN } from '../../src/engine/catalog'
-import { ARCHETYPES } from '../../src/gen/room'
+import { content, KINDS } from '../../src/grid/content'
+import { spriteOf } from '../../src/render/frames'
 
-const atlas = JSON.parse(readFileSync('src/assets/atlas.json', 'utf8')) as { frames: Record<string, unknown> }
-const has = (name: string): boolean => name in atlas.frames || `${name}_0` in atlas.frames
+test('everything a cell can hold has art', () => {
+  const { frames } = JSON.parse(readFileSync('src/assets/atlas.json', 'utf8')) as { frames: Record<string, unknown> }
+  const missing = [...KINDS.map(spriteOf), 'hero_front', 'hero_fallen', 'i_gold'].filter((n) => !(n in frames) && !(`${n}_0` in frames))
+  expect(missing).toEqual([])
+})
 
-test.each([
-  ['c_', Object.keys(CREATURES)], ['f_', Object.keys(FIXTURES)], ['i_', Object.keys(ITEMS)],
-  ['t_', Object.keys(TERRAIN).filter((t) => !['floor', 'wall', 'door', 'door_open'].includes(t))],
-  ['m_', [...ARCHETYPES]],
-  ['', ['hero_front', 'hero_back', 'o_deadly', 'o_omen', 'o_omen_up', 'o_deadly_edge', 'o_blocked', 'o_safe', 'o_lit', 'o_hover', 'o_target', 't_frozen', 'f_lever_on']],
-  ['', [0, 1, 2].flatMap((b) => [`t_floor_a${b}`, `t_floor_b${b}`, `t_floor_c${b}`, `t_wall${b}`, `t_door${b}`, `t_door_open${b}`])],
-])('the atlas has every %s frame', (prefix, names) => {
-  expect(names.filter((n) => !has(prefix + n))).toEqual([])
+test('names fit a cell on a phone', () => {
+  expect(KINDS.filter((k) => content(k).name.length > 9)).toEqual([])
 })

@@ -1,53 +1,46 @@
-import type { Board } from '../render/board'
-import { choose, enterRoom, FLOOR_NAMES, newRun, recordAction, restartRoom, roomOf, type RunState } from '../run/run'
-import { clearRun, loadRun, saveRun } from '../run/storage'
-import { MapScreen } from './map-screen'
-import { deathReport, rewardReport, victoryReport } from './report'
-import { RoomScreen } from './room-screen'
-import { Scout } from './scout'
+import { FLOORS } from '../grid/generate'
+import { FLOOR_NAMES, newRun, nextFloor, withGrid, type RunState } from '../run/run'
+import { loadRun, saveRun } from '../run/storage'
+import { h } from './dom'
+import { Drawer } from './drawer'
+import { GridScreen } from './grid-screen'
 import { titleScreen } from './title-screen'
 
 const MESSAGES = {
-  outdated: 'Your saved run was made with an older version of the dungeon and cannot be continued.',
+  outdated: 'Your saved run was made with an older version of the game and cannot be continued.',
   unreadable: 'Your saved run could not be read, so it cannot be continued.',
 } as const
-const FIRST_HINT = 'Move with the arrow keys or the pad. Point at any tile to read its rules.'
+const FIRST_HINT = 'Read the cells around Start, then take a step. Hover or tap to read a cell.'
 
-/** Moves between screens and saves after every change. */
+/** Moves between screens, saves after every change, and has the next page drawn ahead of time. */
 export class App {
   private run: RunState | null = null
-  private screen: { destroy(): void } | null = null
   private saveFailed = false
-  private readonly scout = new Scout()
+  private readonly drawer = new Drawer()
 
-  constructor(private readonly root: HTMLElement, private readonly board: Board, private readonly boardHost: HTMLElement) {}
+  constructor(private readonly root: HTMLElement) {}
 
   title(): void {
-    this.leave()
+    this.run = null
     const loaded = loadRun(localStorage)
-    const saved = loaded.status === 'found' && loaded.run.phase !== 'dead' && loaded.run.phase !== 'won' ? loaded.run : null
+    const saved = loaded.status === 'found' && loaded.run.phase !== 'won' ? loaded.run : null
     const message = loaded.status === 'outdated' || loaded.status === 'unreadable' ? MESSAGES[loaded.status] : ''
-    this.root.replaceChildren(titleScreen(this.board, this.boardHost, {
+    this.show(titleScreen({
       saved, message,
-      onContinue: () => { this.run = saved; this.resume() },
+      onContinue: () => { this.run = saved; void this.floor() },
       onNew: (seed) => this.start(seed),
     }))
   }
 
   private start(seed = ''): void {
-    clearRun(localStorage)
+    this.drawer.cancel()
     this.update(newRun(seed || Math.random().toString(36).slice(2, 8)))
-    this.resume()
+    void this.floor()
   }
 
   private update(run: RunState): void {
     this.run = run
-    if (!saveRun(localStorage, run)) this.saveFailed = true
-  }
-
-  private leave(): void {
-    this.screen?.destroy()
-    this.screen = null
+    this.saveFailed = !saveRun(localStorage, run)
   }
 
   private show(root: HTMLElement): void {
@@ -55,43 +48,36 @@ export class App {
     window.scrollTo(0, 0)
   }
 
-  private resume(): void {
-    if (this.run?.phase === 'map') this.map()
-    else this.room()
+  /** Fetches a page and stores it with the run it belongs to. */
+  private async draw(run: RunState, floor: number): Promise<void> {
+    const grid = await this.drawer.draw(run.seed, floor)
+    if (this.run?.seed === run.seed) this.update(withGrid(this.run, floor, grid))
   }
 
-  private map(): void {
-    this.leave()
-    this.scout.prepare(this.run!)
-    const screen = new MapScreen(this.run!, (id) => { this.update(enterRoom(this.run!, id)); this.room() }, () => this.title())
-    this.screen = screen
-    this.show(screen.root)
-  }
-
-  private room(): void {
-    this.leave()
+  private async floor(): Promise<void> {
     const run = this.run!
-    const hint = this.saveFailed ? 'Your browser is blocking storage, so this run will be lost if you close the page.'
-      : run.stats.rooms === 0 && run.stats.actions === 0 ? FIRST_HINT : undefined
-    const screen = new RoomScreen(this.board, this.boardHost, {
-      world: run.room!.world, title: roomOf(run).title, place: `Floor ${run.floor + 1}, ${FLOOR_NAMES[run.floor]}`,
-      theme: run.floor, restarted: run.room!.restarted && run.room!.actions === 0, hint,
-      onAction: (_, world) => this.update(recordAction(this.run!, world)),
-      onEnd: () => this.report(screen),
-      onRestart: () => { this.update(restartRoom(this.run!)); this.room() },
-      onLeave: () => this.title(),
+    if (!run.grids[run.floor]) {
+      this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'status' }, 'Drawing the page…')))
+      try {
+        await this.draw(run, run.floor)
+      } catch {
+        this.drawer.cancel()
+        this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'alert' }, 'The page could not be drawn.'),
+          h('button', { class: 'primary', onclick: () => void this.floor() }, 'Try again')))
+        return
+      }
+      if (this.run?.seed !== run.seed) return
+    }
+    const first = run.floor === 0 && run.attempts === 1 && !run.walked.length
+    const screen = new GridScreen({
+      get: () => this.run!, set: (r) => this.update(r),
+      hint: this.saveFailed ? 'Your browser is blocking storage, so this run will be lost if you close the page.' : first ? FIRST_HINT : undefined,
+      onNext: () => { this.update(nextFloor(this.run!)); void this.floor() },
+      onNew: () => this.start(),
+      onTitle: () => this.title(),
     })
-    this.screen = screen
     this.show(screen.root)
-    if (run.phase !== 'room') this.report(screen)
-  }
-
-  private report(screen: RoomScreen): void {
-    const run = this.run!
-    const again = (): void => this.start()
-    const title = (): void => this.title()
-    if (run.phase === 'dead') screen.showReport(deathReport(run, again, title))
-    else if (run.phase === 'won') screen.showReport(victoryReport(run, again, title))
-    else screen.showReport(rewardReport(run, (item) => { this.update(choose(this.run!, item)); this.map() }))
+    screen.focus()
+    for (let f = run.floor + 1; f < FLOORS.length; f++) if (!this.run!.grids[f]) this.draw(this.run!, f).catch(() => { /* Asked for again when the player arrives. */ })
   }
 }

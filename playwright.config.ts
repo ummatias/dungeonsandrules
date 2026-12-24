@@ -9,7 +9,7 @@ export default defineConfig({
     baseURL: 'http://localhost:5188',
     viewport: { width: 1280, height: 800 },
     reducedMotion: 'reduce',
-    launchOptions: { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] },
+    
   },
   // Waits for Vite's own message. Probing the port hangs under WSL's mirrored networking, where unused ports never refuse.
   webServer: {

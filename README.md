@@ -1,32 +1,37 @@
-# Rules & Dungeons
+# Dungeons and Rules
 
-A deterministic, turn-based dungeon crawler. Nothing is random once you enter a room: every deadly tile can be read
-before you step on it, and every room is proven winnable before you see it.
+A deduction puzzle. Each floor is one dense grid where every cell follows a written rule. Find the way from Start to
+Exit. Nothing tells you which cells kill, until you step on one.
 
 ## Run it
 
 ```bash
 npm install
 npm run dev        # play at the address it prints
-npm test           # rules, solver, generator and full runs
+npm test           # rules, page generator, runs and saving
 npm run test:e2e   # plays the game in a real browser
 npm run build      # type check and production build in dist/
 ```
 
 ## Controls
 
-Arrow keys or WASD move, or use the on-screen pad. Point at any tile to read its rules. Number keys choose a tool from
-the satchel. Everything works by keyboard.
+| Input | Does |
+|---|---|
+| Arrow keys or WASD | Step |
+| Shift + arrow | Look around without stepping |
+| X, C or right click | Mark a cell deadly or safe |
+| Mouse | Hover to read a cell, click a neighbour to step |
+| Touch | Tap to read, tap again to step |
 
 ## Layout
 
 | Folder | Holds |
 |---|---|
-| `src/engine` | Rules and turns. Pure functions, no graphics. The preview and the real turn use the same `step`. |
-| `src/gen` | Rooms, floors and curated encounters, each proven by the solver |
-| `src/run` | A run: path, rewards, saving |
-| `src/render`, `src/ui` | The Phaser board and the HTML panels |
-| `scripts`, `art` | Pixel art sources and the script that builds the atlas (needs a clone of `pxl`) |
-| `.planning` | Epic, specs and plans |
+| `src/engine` | The rules from `dungensandrules.md`. Pure functions, no screens. |
+| `src/grid` | What cells can hold (`content.ts`), settling a page, stepping, and the generator |
+| `src/run` | Attempts, marks, floors and saving |
+| `src/ui`, `src/render` | The HTML screens and the sprites |
+| `art`, `scripts` | Pixel art sources and the script that builds the atlas (needs a clone of `pxl`) |
+| `.planning` | Epic, specs and plans. Spec 9 describes this version. |
 
-If a change alters which rooms a seed gives, raise `GENERATOR_VERSION` in `src/gen/room.ts`.
+If a change alters which page a seed gives, raise `GENERATOR_VERSION` in `src/grid/generate.ts`.

@@ -1,51 +1,36 @@
-import { parseRoom } from '../engine/parse'
-import type { Board } from '../render/board'
 import { FLOOR_NAMES, type RunState } from '../run/run'
 import { h } from './dom'
+import { SAMPLE, SAMPLE_ROUTE } from './sample'
+import { face, pencil } from './sheet'
 
-/** A real room, shown by the real renderer, as the title picture. */
-const SCENE = parseRoom(`
-  ..#..,..
-  .K#.WX..
-  ..#....>
-  @.t.s...
-  ,.#..s.$
-  ..#ww..,
-`, { legend: { X: { terrain: 'floor' } } })
-
-export interface TitleOptions {
+interface Options {
   readonly saved: RunState | null
   readonly message: string
   readonly onContinue: () => void
   readonly onNew: (seed: string) => void
 }
 
-export function titleScreen(board: Board, boardHost: HTMLElement, options: TitleOptions): HTMLElement {
-  const seed = h('input', { id: 'seed', name: 'seed', autocomplete: 'off', spellcheck: 'false', maxlength: '24', placeholder: 'Random' })
-  const start = (): void => options.onNew(seed.value.trim())
-  const confirm = h('dialog', { 'aria-labelledby': 'confirm-title' },
-    h('h2', { id: 'confirm-title' }, 'Leave your current run?'),
-    h('p', {}, 'Starting again erases it for good.'),
-    h('div', { class: 'actions' },
-      h('button', { class: 'primary', onclick: () => { confirm.close(); start() } }, 'Start a new run'),
-      h('button', { onclick: () => confirm.close() }, 'Keep it')))
-  const { saved } = options
-  board.load(SCENE, 0)
-  board.mark({})
+export function titleScreen({ saved, message, onContinue, onNew }: Options): HTMLElement {
+  const seed = h('input', { id: 'seed', autocomplete: 'off', spellcheck: 'false', maxlength: 24, placeholder: 'Leave empty for a random page' })
+  const begin = (): void => {
+    if (!saved || confirm('This replaces your saved run. Start a new one?')) onNew(seed.value.trim())
+  }
+  const line = pencil(SAMPLE)
+  line.draw([], SAMPLE_ROUTE)
   return h('main', { class: 'title' },
-    h('div', { class: 'scene', 'aria-hidden': 'true' }, boardHost),
     h('div', { class: 'intro' },
       h('h1', {}, 'Dungeons and Rules'),
-      h('p', { class: 'lead' }, 'No swords, no luck. Everything in here kills by a rule, and you can read every rule before you move.'),
-      options.message && h('p', { class: 'message', role: 'status' }, options.message),
+      h('p', { class: 'lead' }, 'Find the way from Start to Exit. Every cell follows a written rule, and nothing tells you which ones kill. Work it out before you step.'),
+      message && h('p', { class: 'message' }, message),
       h('div', { class: 'actions' },
-        saved && h('button', { class: 'primary', onclick: options.onContinue }, `Continue on floor ${saved.floor + 1}, ${FLOOR_NAMES[saved.floor]}`),
-        h('button', { class: saved ? '' : 'primary', onclick: () => (saved ? confirm.showModal() : start()) }, 'New run')),
-      h('details', {}, h('summary', {}, 'Play a certain seed'),
-        h('label', { for: 'seed' }, 'The same seed always builds the same dungeon.'), seed),
-      h('ul', { class: 'marks', 'aria-label': 'Board markings' },
-        h('li', { class: 'state deadly' }, 'Hatched red: stepping here kills you'),
-        h('li', { class: 'state protected' }, 'Dotted green: a danger is held back here'),
-        h('li', { class: 'state blocked' }, 'Crossed grey: something bars the way'))),
-    confirm)
+        saved && h('button', { class: 'primary', onclick: onContinue }, `Continue: ${FLOOR_NAMES[saved.floor]}`),
+        h('button', { class: saved ? '' : 'primary', onclick: begin }, 'New run')),
+      h('details', {}, h('summary', {}, 'Play a certain page again'),
+        h('label', { for: 'seed' }, 'Seed'), seed)),
+    h('figure', { class: 'sample' },
+      h('div', { class: 'cells', role: 'img', 'aria-label': 'A small solved page. The line leads from Start to Exit.', style: `--cols:${SAMPLE.w}` },
+        ...SAMPLE.cells.map((k) => h('div', { class: `cell k-${k}` }, ...face(k))), line.el),
+      h('figcaption', {},
+        h('p', {}, h('strong', {}, 'The Dwarf is safe. '), 'It fought the two Orcs beside it and lost.'),
+        h('p', {}, h('strong', {}, 'The Gold is deadly. '), 'A Thief stands next to it.'))))
 }

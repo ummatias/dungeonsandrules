@@ -1,10 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
-import { DIRS } from '../../src/engine/grid'
-import { solve } from '../../src/engine/solver'
-import { step } from '../../src/engine/step'
-import type { Action, World } from '../../src/engine/types'
-import { choices, choose, enterRoom, floorOf, newRun, recordAction, roomOf, type RunState } from '../../src/run/run'
-import { enterFirst, press, resume, roomWith, startRun } from './player'
+import { expect, test, type Page as Tab } from '@playwright/test'
+import { evaluate } from '../../src/engine/evaluate'
+import { orth } from '../../src/engine/grid'
+import { content } from '../../src/grid/content'
+import { FLOORS, generateGrid, type Grid } from '../../src/grid/generate'
+import { settle } from '../../src/grid/page'
+import { newRun, type RunState } from '../../src/run/run'
 
 let problems: string[] = []
 test.beforeEach(({ page }) => {
@@ -14,169 +14,148 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(() => expect(problems).toEqual([]))
 
-async function clearRoom(page: Page, entered: RunState): Promise<RunState> {
-  let run = entered
-  for (const action of roomOf(entered).solution) run = recordAction(run, await press(page, run.room!.world, action))
-  return run
+const first = generateGrid('e2e', 0)
+const cell = (tab: Tab, i: number) => tab.locator(`[data-tile="${i}"]`)
+
+/** Opens the game with this page drawn for every floor, which spares the tests the wait. */
+async function open(tab: Tab, grid: Grid = first, change: Partial<RunState> = {}): Promise<void> {
+  const run: RunState = { ...newRun('e2e'), grids: FLOORS.map(() => grid), ...change }
+  await tab.addInitScript((save) => { if (!localStorage.getItem('rulesanddungeons.grid')) localStorage.setItem('rulesanddungeons.grid', save) }, JSON.stringify(run))
+  await tab.goto('/')
+  await tab.getByRole('button', { name: /^Continue/ }).click()
+}
+async function walk(tab: Tab, { page, route }: Grid): Promise<void> {
+  for (let n = 1; n < route.length; n++) {
+    const by = route[n] - route[n - 1]
+    await tab.keyboard.press(by === 1 ? 'ArrowRight' : by === -1 ? 'ArrowLeft' : by === page.w ? 'ArrowDown' : 'ArrowUp')
+  }
+}
+/** A cell that kills, next to the route, and the steps that lead to it. */
+function trap({ page, route }: Grid): { steps: Grid; tile: number } {
+  const { tiles } = evaluate(settle(page).world.core)
+  for (let n = 0; n < route.length; n++) {
+    const tile = orth(page, route[n]).find((i) => !route.includes(i) && tiles[i].deadly.length && !tiles[i].blocked.length)
+    if (tile !== undefined) return { steps: { page, route: [...route.slice(0, n + 1), tile] }, tile }
+  }
+  throw new Error('No trap beside the route')
 }
 
-/** Finds a short way to die: walk safely until some neighbouring tile is deadly. */
-function wayToDie(world: World): Action[] {
-  const queue: { world: World; path: Action[] }[] = [{ world, path: [] }]
-  const seen = new Set([world.player])
-  for (const node of queue) {
-    for (const dir of DIRS) {
-      const r = step(node.world, { type: 'move', dir })
-      if (!r.ok) continue
-      const path: Action[] = [...node.path, { type: 'move', dir }]
-      if (r.world.status === 'dead') return path
-      if (r.world.status === 'playing' && !seen.has(r.world.player)) { seen.add(r.world.player); queue.push({ world: r.world, path }) }
+test('a new run draws a page and starts on Start', async ({ page: tab }) => {
+  await tab.goto('/')
+  await tab.getByRole('button', { name: 'New run' }).click()
+  await expect(tab.getByRole('grid')).toBeVisible({ timeout: 20_000 })
+  await expect(tab.getByRole('gridcell')).toHaveCount(8 * FLOORS[0].h)
+  await expect(tab.getByRole('gridcell', { name: /^Start.*you are here/ })).toBeFocused()
+})
+
+test('all three floors can be won with the keyboard', async ({ page: tab }) => {
+  await open(tab)
+  for (const next of ['On to The Foundry', 'On to The Drowned Court']) {
+    await walk(tab, first)
+    await expect(tab.getByRole('button', { name: next })).toBeFocused()
+    await tab.keyboard.press('Enter')
+    await expect(tab.getByRole('gridcell', { name: /^Start.*you are here/ })).toBeFocused()
+  }
+  await walk(tab, first)
+  await expect(tab.getByRole('heading', { name: 'You made it out' })).toBeVisible()
+})
+
+test('nothing gives a danger away before it is found', async ({ page: tab }) => {
+  await open(tab)
+  // Cells of one kind must look and read the same, whether they kill or not.
+  const seen = await tab.locator('.cell').evaluateAll((els) => els.map((el) => {
+    const label = el.getAttribute('aria-label')!
+    return {
+      tile: Number((el as HTMLElement).dataset.tile), name: label.split(',')[0], extra: label.split(',').slice(3).join(),
+      looks: el.className.replace(' inline', '') + el.innerHTML + (el.getAttribute('title') ?? '') + (el.getAttribute('style') ?? ''),
     }
+  }))
+  const byName = new Map<string, string>()
+  for (const s of seen) {
+    if (s.name === 'Start') continue
+    expect(s.extra).toBe('')
+    expect(s.looks).toBe(byName.get(s.name) ?? s.looks)
+    byName.set(s.name, s.looks)
   }
-  throw new Error('This room cannot kill')
-}
-
-test('game - three rooms in a row can be cleared with the keyboard', async ({ page }) => {
-  let run = await startRun(page, 'e2e-1')
-  for (let n = 0; n < 3; n++) {
-    run = await clearRoom(page, await enterFirst(page, run))
-    await expect(page.getByRole('heading', { name: 'Room cleared' })).toBeVisible()
-    await page.locator('.offer').first().click()
-    run = choose(run, run.offer[0])
-    await expect(page.locator('.map')).toBeVisible()
-  }
-  await expect(page.locator('.node.done')).toHaveCount(3)
-  await expect(page.locator('.node.open')).toHaveCount(choices(run).length)
+  const { tile } = trap(first)
+  await cell(tab, tile).hover()
+  await expect(tab.locator('.card')).toContainText(content(first.page.cells[tile]).name)
+  await expect(tab.locator('.reason')).toHaveCount(0)
 })
 
-test('game - a deadly step is explained first and only kills when repeated', async ({ page }) => {
-  let { world } = (await enterFirst(page, await startRun(page, 'e2e-2'))).room!
-  const path = wayToDie(world)
-  for (const action of path.slice(0, -1)) world = await press(page, world, action)
-  const key = { N: 'ArrowUp', E: 'ArrowRight', S: 'ArrowDown', W: 'ArrowLeft' }[(path.at(-1) as { dir: 'N' }).dir]
-  await page.keyboard.press(key)
-  await expect(page.locator('.notice.danger')).toContainText('Do it again')
-  await expect(page.locator('.card .state')).toHaveText('Deadly')
-  await expect(page.locator('.room')).toHaveAttribute('data-status', 'playing')
-  await page.keyboard.press(key)
-  await expect(page.getByRole('heading', { name: 'You died' })).toBeVisible()
-  await expect(page.locator('.report .cause').first()).toContainText(/R\d\d/)
-
-  await page.reload()
-  await expect(page.getByRole('button', { name: /Continue/ })).toHaveCount(0)
+test('a deadly step explains itself, and the next attempt keeps the page and the marks', async ({ page: tab }) => {
+  await open(tab)
+  const { steps, tile } = trap(first)
+  await cell(tab, 40).click({ button: 'right' })
+  await expect(cell(tab, 40)).toHaveAccessibleName(/marked deadly/)
+  await walk(tab, steps)
+  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible()
+  await expect(tab.locator('.reason').first()).toBeVisible()
+  await tab.reload()
+  await tab.getByRole('button', { name: /^Continue/ }).click()
+  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible()
+  await tab.getByRole('button', { name: 'Try again from Start' }).click()
+  await expect(tab.getByText('Attempt 2')).toBeVisible()
+  await expect(cell(tab, tile)).toHaveAccessibleName(/found to be deadly/)
+  await expect(cell(tab, 40)).toHaveAccessibleName(/marked deadly/)
 })
 
-test('game - reloading in a room resumes at the same spot', async ({ page }) => {
-  const run = await enterFirst(page, await startRun(page, 'e2e-3'))
-  const world = await press(page, run.room!.world, roomOf(run).solution[0])
-  await page.reload()
-  await page.getByRole('button', { name: /Continue/ }).click()
-  await expect(page.locator('.room')).toHaveAttribute('data-player', String(world.player))
+test('a cell marked deadly is not entered by mistake', async ({ page: tab }) => {
+  await open(tab)
+  const to = first.route[1]
+  await cell(tab, to).click({ button: 'right' })
+  await cell(tab, to).click()
+  await expect(tab.getByRole('status')).toContainText('You marked this cell deadly')
+  await expect(tab.getByRole('gridcell', { name: /^Start.*you are here/ })).toBeVisible()
 })
 
-test('game - a restart rewinds the room and removes its reward', async ({ page }) => {
-  let run = await enterFirst(page, await startRun(page, 'e2e-4'))
-  const start = run.room!.world.player
-  await press(page, run.room!.world, roomOf(run).solution[0])
-  await page.getByRole('button', { name: 'Restart room' }).click()
-  await expect(page.locator('.room')).toHaveAttribute('data-player', String(start))
-  run = await clearRoom(page, run)
-  await expect(page.getByText('it gives no reward')).toBeVisible()
-  await page.getByRole('button', { name: 'Back to the map' }).click()
-  await expect(page.locator('.map')).toBeVisible()
+test('looking around with Shift does not step', async ({ page: tab }) => {
+  await open(tab)
+  await tab.keyboard.press('Shift+ArrowDown')
+  await expect(cell(tab, first.route[0] + 8)).toBeFocused()
+  await expect(cell(tab, first.route[0])).toHaveAccessibleName(/you are here/)
 })
 
-/** A saved run standing in a puzzle room, with the moves that lead to throwing its only tool away. */
-function wasteableRoom(): { run: RunState; path: Action[] } {
-  for (let n = 0; n < 200; n++) {
-    const start = { ...newRun(`waste-${n}`), cleared: [0] }
-    const id = choices(start).find((c) => floorOf(start).rooms[c].type === 'puzzle')
-    if (id === undefined) continue
-    const run = enterRoom(start, id)
-    const { solution } = roomOf(run)
-    const use = solution.findIndex((a) => a.type === 'use')
-    let world = run.room!.world
-    for (const a of solution.slice(0, use)) world = (step(world, a) as { world: World }).world
-    const { item } = solution[use] as { item: 'molotov' }
-    const waste = world.core.terrain.map((_, target): Action => ({ type: 'use', item, target })).find((a) => {
-      const r = step(world, a)
-      return r.ok && r.world.status === 'playing' && solve(r.world).status === 'unsolvable'
-    })
-    if (waste) return { run, path: [...solution.slice(0, use), waste] }
-  }
-  throw new Error('No seed offers a tool that can be wasted')
-}
-
-test('game - wasting the only tool brings up the dead-end notice and a restart', async ({ page }) => {
-  const { run, path } = wasteableRoom()
-  await page.addInitScript((save) => { localStorage.setItem('rulesanddungeons.run', save) }, JSON.stringify(run))
-  await page.goto('/')
-  await page.getByRole('button', { name: /Continue/ }).click()
-  let { world } = run.room!
-  for (const action of path) world = await press(page, world, action)
-  await expect(page.locator('.notice.stuck')).toContainText('no longer be won')
-  await page.locator('.notice.stuck button').click()
-  await expect(page.locator('.room')).toHaveAttribute('data-player', String(run.room!.world.player))
-  await expect(page.locator('.notice')).toContainText('no reward')
+test('a cleared page shows why each cell was deadly', async ({ page: tab }) => {
+  await open(tab)
+  await walk(tab, first)
+  await cell(tab, trap(first).tile).hover()
+  await expect(tab.locator('.reason').first()).toBeVisible()
 })
 
-for (const [lock, floor] of [['trade-places', 1], ['bell-toll', 1], ['bad-air', 1], ['evil-eye', 2], ['bent-light', 2], ['reaper-seal', 2]] as const) {
-  test(`deep rooms - ${lock} can be solved with the keyboard`, async ({ page }) => {
-    const run = roomWith(lock, floor)
-    await resume(page, run)
-    await clearRoom(page, run)
-    await expect(page.getByRole('heading', { name: 'Room cleared' })).toBeVisible()
+test('a mouse click onto the Exit shows the result', async ({ page: tab }) => {
+  await open(tab, first, { walked: first.route.slice(1, -1) })
+  await cell(tab, first.route.at(-1)!).click()
+  await expect(tab.getByRole('heading', { name: 'Floor cleared' })).toBeVisible()
+})
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })
+  test('the first tap reads, the second steps', async ({ page: tab }) => {
+    await open(tab)
+    const to = first.route[1]
+    await cell(tab, to).tap()
+    await expect(tab.locator('.card h2')).toHaveText(content(first.page.cells[to]).name)
+    await expect(cell(tab, to)).not.toHaveAccessibleName(/you are here/)
+    await cell(tab, to).tap()
+    await expect(cell(tab, to)).toHaveAccessibleName(/you are here/)
+  })
+})
+
+for (const [width, height] of [[375, 812], [768, 1024], [1440, 900]] as const) {
+  test(`the page fits at ${width} px`, async ({ page: tab }) => {
+    await tab.setViewportSize({ width, height })
+    await open(tab)
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+    expect(await tab.locator('.cell .name').evaluateAll((els) => els.filter((n) => n.getBoundingClientRect().width > n.parentElement!.clientWidth).map((n) => n.textContent))).toEqual([])
+    const small = await tab.locator('button:visible').evaluateAll((els) => els.filter((b) => b.getBoundingClientRect().height < 44 || b.getBoundingClientRect().width < 42).map((b) => b.textContent))
+    expect(small).toEqual([])
   })
 }
 
-test('game - beating the last guardian ends in victory', async ({ page }) => {
-  let start: RunState = { ...newRun('finale'), floor: 2 }
-  const { rooms } = floorOf(start)
-  const boss = rooms.find((r) => r.type === 'boss')!
-  start = enterRoom({ ...start, cleared: [rooms.find((r) => r.next.includes(boss.id))!.id] }, boss.id)
-  await resume(page, start)
-  await clearRoom(page, start)
-  await expect(page.getByRole('heading', { name: 'You made it out' })).toBeVisible()
-  await page.getByRole('button', { name: 'Start a new run' }).click()
-  await expect(page.getByRole('heading', { name: 'The Catacombs' })).toBeVisible()
-})
-
-test('map - shows the whole floor and refuses unconnected rooms', async ({ page }) => {
-  const run = await startRun(page, 'e2e-5')
-  const { rooms } = floorOf(run)
-  await expect(page.locator('.node')).toHaveCount(rooms.length)
-  await page.locator('.node.boss').click()
-  await expect(page.locator('.detail')).toContainText('Guardian')
-  await expect(page.getByRole('button', { name: 'Enter room' })).toHaveCount(0)
-})
-
-for (const [name, width, height] of [['phone', 375, 667], ['tablet', 768, 1024], ['desktop', 1440, 900]] as const) {
-  test(`layout - ${name} fits without sideways scrolling and keeps controls on screen`, async ({ page }) => {
-    await page.setViewportSize({ width, height })
-    await enterFirst(page, await startRun(page, 'e2e-6'))
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    for (const label of ['Move up-left', 'Move up-right', 'Move down-left', 'Move down-right']) {
-      const box = (await page.getByRole('button', { name: label }).boundingBox())!
-      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
-      expect(box.y + box.height).toBeLessThanOrEqual(height)
-    }
-    const canvas = (await page.locator('canvas').boundingBox())!
-    expect(canvas.width).toBeGreaterThan(300)
-    expect(canvas.height).toBeGreaterThan(200)
-  })
-}
-
-test('board - tapping the tile beside the explorer moves there', async ({ page }) => {
-  const run = await enterFirst(page, await startRun(page, 'e2e-7'))
-  const { core, player } = run.room!.world
-  const first = roomOf(run).solution.find((a) => a.type === 'move') as { dir: 'N' | 'E' | 'S' | 'W' }
-  const box = (await page.locator('canvas').boundingBox())!
-  const zoom = Math.floor(Math.min(box.width / ((core.w + core.h) * 16), box.height / ((core.w + core.h) * 8 + 36), 6))
-  const [dx, dy] = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }[first.dir]
-  const x = (player % core.w) + dx
-  const y = Math.floor(player / core.w) + dy
-  const left = box.x + (box.width - (core.w + core.h) * 16 * zoom) / 2
-  const top = box.y + (box.height - ((core.w + core.h) * 8 + 36) * zoom) / 2
-  await page.mouse.click(left + (core.h * 16 + (x - y) * 16) * zoom, top + (26 + (x + y) * 8 + 7) * zoom)
-  await expect(page.locator('.room')).toHaveAttribute('data-player', String(y * core.w + x))
+test('a damaged save is reported and does not block a new run', async ({ page: tab }) => {
+  await tab.addInitScript(() => localStorage.setItem('rulesanddungeons.grid', '{'))
+  await tab.goto('/')
+  await expect(tab.getByText('could not be read')).toBeVisible()
+  await expect(tab.getByRole('button', { name: 'New run' })).toBeEnabled()
 })

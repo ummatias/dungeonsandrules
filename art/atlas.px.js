@@ -1,4 +1,5 @@
-include("tiles.px.js")
+include("palette.px.js")
+include("ground.px.js")
 include("creatures.px.js")
 include("items.px.js")
-sheet("atlas", ["t_*", "o_*", "c_*", "hero_*", "bones", "f_*", "i_*", "m_*"], { pad: 1 })
+sheet("atlas", ["g_*", "c_*", "hero_*", "f_*", "i_*"], { pad: 1 })
