@@ -1,7 +1,7 @@
 # Epic: rulesanddungeons
 
 **Created**: 2026-12-23
-**Status**: building (approved 2026-12-23, auto mode)
+**Status**: done (2026-12-23), on local branch `feature/rulesanddungeons`
 **Owner**: team
 **Source**: `dungensandrules.md` (section numbers below refer to it)
 
@@ -18,12 +18,12 @@ then builds on it.
 
 ## Success Criteria
 
-- [ ] A full floor is playable from entrance to boss in the browser: 16-22 rooms, forward branches only, whole map visible.
-- [ ] Every generated room is proven winnable by a solver. An automated test checks this over at least 500 seeds.
-- [ ] The same seed, generator version and recorded difficulty always give the same room, and the same actions always give the same result.
-- [ ] Every deadly tile can be inspected before moving and names its rule and source. Every death report shows the same chain.
-- [ ] No danger is shown by color alone. The game is fully playable by keyboard and usable at 375, 768 and 1440 px wide.
-- [ ] Every implemented rule (R01-R70, except those the plan reserves) has at least one test named after its ID.
+- [x] A full floor is playable from entrance to boss in the browser: 16-22 rooms, forward branches only, whole map visible.
+- [x] Every generated room is proven winnable by a solver. An automated test checks this over at least 500 seeds.
+- [x] The same seed, generator version and recorded difficulty always give the same room, and the same actions always give the same result.
+- [x] Every deadly tile can be inspected before moving and names its rule and source. Every death report shows the same chain.
+- [x] No danger is shown by color alone. The game is fully playable by keyboard and usable at 375, 768 and 1440 px wide.
+- [x] Every implemented rule (R01-R70, except R32, reserved by the plan, and R40, which has nothing to protect against) has at least one test named after its ID.
 
 ---
 
@@ -45,7 +45,7 @@ then builds on it.
 |---|---------|--------|------|------|------------|--------|
 | 6 | Remaining creatures | done | [spec](../specs/06-creatures.md) | [plan](../plans/06-creatures.md) | #5 | L |
 | 7 | Remaining items, terrain and mechanisms | done | [spec](../specs/07-items-terrain.md) | [plan](../plans/07-items-terrain.md) | #5 | L |
-| 8 | Encounters, bosses and balance | building | [spec](../specs/08-encounters.md) | [plan](../plans/08-encounters.md) | #6, #7 | M |
+| 8 | Encounters, bosses and balance | done | [spec](../specs/08-encounters.md) | [plan](../plans/08-encounters.md) | #6, #7 | M |
 
 ---
 

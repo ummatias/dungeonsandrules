@@ -3,11 +3,12 @@ import { solve } from '../engine/solver'
 import { TREASURE } from '../engine/step'
 import type { Action, CreatureKind, ItemKind, Terrain, World } from '../engine/types'
 import { DoesNotFit, Draft, type Area } from './draft'
+import { draftOf, ENCOUNTERS, type Encounter } from './encounters'
 import { LOCKS, type Lock } from './locks'
 import { Rng } from './rng'
 
 /** Raise this when a change alters generated rooms. Saves record it (section 8.4). */
-export const GENERATOR_VERSION = 3
+export const GENERATOR_VERSION = 5
 
 export const ARCHETYPES = ['traversal', 'interaction', 'puzzle', 'treasure', 'challenge', 'rest', 'elite', 'boss'] as const
 export type Archetype = (typeof ARCHETYPES)[number]
@@ -55,8 +56,10 @@ const TITLES: Partial<Record<Archetype, readonly string[]>> = {
 }
 
 const ATTEMPTS = 60
+/** Longer rooms are tiring rather than hard. */
+const LONGEST_SOLUTION = 45
 /** Rooms that need a longer search are rejected instead of shipped unproven. */
-const STATE_LIMIT = 3_500
+const STATE_LIMIT = 5_000
 
 export function generateRoom(request: RoomRequest): GeneratedRoom {
   const base = `${GENERATOR_VERSION}/${request.seed}/${request.archetype}/${request.tier}/${request.floor}`
@@ -71,11 +74,31 @@ export function generateRoom(request: RoomRequest): GeneratedRoom {
   return fallbackRoom(new Rng(base))
 }
 
-function tryRoom({ archetype, tier, floor }: RoomRequest, rng: Rng): GeneratedRoom | null {
+const LOOT: readonly ItemKind[] = ['gold', 'gold', 'gold', 'gold', 'scroll', 'gem']
+
+/** How often a room type uses a curated encounter, when one fits. Guardians are always curated. */
+const CURATED: Partial<Record<Archetype, number>> = { boss: 1, elite: 0.25, challenge: 0.2, puzzle: 0.15 }
+
+/** A curated encounter, turned at random, with treasure and a few extra hazards. Proven again like any other room. */
+function curatedRoom(e: Encounter, { archetype, tier, floor }: RoomRequest, rng: Rng): GeneratedRoom | null {
+  const d = draftOf(e)
+  const area = { x0: 0, x1: d.w - 1 }
+  decorate(d, rng, area, floor)
+  for (let n = 0; n < Math.floor(tier / 2); n++) placeHazard(d, rng, area, Math.min(tier, 2), floor, [], true)
+  for (let n = 0; n < SHAPES[archetype].treasure; n++) d.item(rng.pick(LOOT), ...d.spot(rng, area))
+  const world = d.toWorld(rng.chance(0.5), rng.chance(0.5))
+  const solution = validate(world, e.keysMatter)
+  return solution && { world, solution, title: e.title, locks: [e.id], fallback: false }
+}
+
+function tryRoom(request: RoomRequest, rng: Rng): GeneratedRoom | null {
+  const { archetype, tier, floor } = request
+  const curated = ENCOUNTERS.filter((e) => e.archetypes.includes(archetype) && e.floors.includes(floor))
+  if (curated.length && rng.chance(CURATED[archetype] ?? 0)) return curatedRoom(rng.pick(curated), request, rng)
   const shape = SHAPES[archetype]
   const locks = chooseLocks(shape.locks(rng, tier), tier, floor, rng)
   const d = new Draft(shape.sections.reduce((a, b) => a + b, 0) + locks.length, shape.h)
-  const areas = layAreas(shape.sections)
+  const areas = layAreas(widen(shape.sections, locks))
 
   const entry = rng.int(1, d.h - 2)
   const way = rng.int(1, d.h - 2)
@@ -90,7 +113,7 @@ function tryRoom({ archetype, tier, floor }: RoomRequest, rng: Rng): GeneratedRo
   for (const area of areas) decorate(d, rng, area, floor)
   const hazards = shape.hazards && shape.hazards + Math.floor(tier / 2)
   for (let n = 0; n < hazards; n++) placeHazard(d, rng, rng.pick(areas), tier, floor, locks)
-  for (let n = 0; n < shape.treasure; n++) d.item(rng.chance(0.2) ? 'gem' : 'gold', ...d.spot(rng, rng.pick(areas)))
+  for (let n = 0; n < shape.treasure; n++) d.item(rng.pick(LOOT), ...d.spot(rng, rng.pick(areas)))
 
   const world = d.toWorld(rng.chance(0.5), rng.chance(0.5))
   const solution = validate(world, locks.length > 0)
@@ -101,6 +124,19 @@ function tryRoom({ archetype, tier, floor }: RoomRequest, rng: Rng): GeneratedRo
     locks: locks.map((l) => l.id),
     title: locks.length ? locks[locks.length - 1].title : rng.pick(TITLES[archetype] ?? ['Chamber']),
   }
+}
+
+/** Gives a lock the approach it asks for by narrowing the section behind it. The room keeps its size. */
+function widen(sections: readonly number[], locks: readonly Lock[]): number[] {
+  const widths = [...sections]
+  locks.forEach((lock, n) => {
+    const extra = (lock.approach ?? 0) - widths[n]
+    if (extra <= 0) return
+    if (widths[n + 1] - extra < 2) throw new DoesNotFit(`approach of ${lock.id}`)
+    widths[n] += extra
+    widths[n + 1] -= extra
+  })
+  return widths
 }
 
 function layAreas(sections: readonly number[]): Area[] {
@@ -127,7 +163,7 @@ function chooseLocks(wanted: (Lock['kind'] | 'any')[], tier: number, floor: numb
 export function validate(world: World, keysMustMatter: boolean): Action[] | null {
   if (evaluate(world.core).tiles[world.player].deadly.length) return null
   const result = solve(world, { maxStates: STATE_LIMIT })
-  if (result.status !== 'solved') return null
+  if (result.status !== 'solved' || result.path.length > LONGEST_SOLUTION) return null
   if (keysMustMatter) {
     const tools = world.core.entities.filter((e) => (e.type === 'pickup' && !TREASURE.has(e.kind as ItemKind)) || (e.type === 'fixture' && (e.kind === 'lever' || e.kind === 'bell')))
     for (const tool of tools) {
@@ -185,6 +221,7 @@ const HAZARDS: readonly { readonly tier: number; readonly floor?: number; readon
   { tier: 2, put: lone('mummy') },
   { tier: 2, put: lone('spider') },
   { tier: 2, put: pair('zombie', lone('zombie')) },
+  { tier: 2, put: pair('mage', (d, x, y) => { d.item('scroll', x, y) }) },
   { tier: 1, put: pair('thief', (d, x, y) => { d.item('gold', x, y) }) },
   { tier: 1, floor: 1, put: lone('ogre') },
   { tier: 2, floor: 1, put: lone('ooze') },
@@ -206,7 +243,13 @@ const HAZARDS: readonly { readonly tier: number; readonly floor?: number; readon
   { tier: 5, floor: 2, put: lone('reaper') },
 ]
 
-function placeHazard(d: Draft, rng: Rng, area: Area, tier: number, floor: number, locks: readonly Lock[]): void {
+function placeHazard(d: Draft, rng: Rng, area: Area, tier: number, floor: number, locks: readonly Lock[], calm = false): void {
+  // Curated rooms rely on exact counts and sight lines, so their extras never touch either.
+  if (calm) {
+    const [x, y] = d.spot(rng, area)
+    d.set(x, y, rng.pick(['spikes', 'pit', 'swamp'] as const))
+    return
+  }
   const ratsMatter = locks.some((l) => l.id === 'rat-gate')
   const options = HAZARDS.filter((h) => h.tier <= tier && (h.floor ?? 0) <= floor && !(ratsMatter && h === HAZARDS[3]))
   const [x, y] = d.spot(rng, area)

@@ -129,6 +129,18 @@ for (const [lock, floor] of [['trade-places', 1], ['bell-toll', 1], ['bad-air', 
   })
 }
 
+test('game - beating the last guardian ends in victory', async ({ page }) => {
+  let start: RunState = { ...newRun('finale'), floor: 2 }
+  const { rooms } = floorOf(start)
+  const boss = rooms.find((r) => r.type === 'boss')!
+  start = enterRoom({ ...start, cleared: [rooms.find((r) => r.next.includes(boss.id))!.id] }, boss.id)
+  await resume(page, start)
+  await clearRoom(page, start)
+  await expect(page.getByRole('heading', { name: 'You made it out' })).toBeVisible()
+  await page.getByRole('button', { name: 'Start a new run' }).click()
+  await expect(page.getByRole('heading', { name: 'The Catacombs' })).toBeVisible()
+})
+
 test('map - shows the whole floor and refuses unconnected rooms', async ({ page }) => {
   const run = await startRun(page, 'e2e-5')
   const { rooms } = floorOf(run)

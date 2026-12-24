@@ -12,6 +12,8 @@ export interface LockSite {
 }
 
 export interface Lock {
+  /** Free columns the lock needs in front of it, when the usual section is too short. */
+  readonly approach?: number
   readonly id: string
   readonly title: string
   readonly tier: number
@@ -162,6 +164,16 @@ export const LOCKS: readonly Lock[] = [
       const door = d.set(s.x, s.y, 'door')
       const [x, y] = d.spot(s.rng, s.before)
       d.plates[d.set(x, y, 'plate')] = [{ type: 'terrain', at: door, a: 'door', b: 'door_open' }]
+    },
+  },
+  {
+    // The Bow only reaches exactly five tiles, so its place in the row is the whole trick.
+    id: 'five-paces', title: 'Five Paces', tier: 2, floor: 1, kind: 'item', approach: BALANCE.bowDistance,
+    build: (d, s) => {
+      const bow = s.x - BALANCE.bowDistance
+      wallOff(d, s)
+      d.creature(s.rng.pick(['skeleton', 'zombie', 'mummy'] as const), s.x, s.y)
+      d.item('bow', bow, s.y)
     },
   },
   {
