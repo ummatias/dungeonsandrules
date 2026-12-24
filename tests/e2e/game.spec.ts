@@ -1,7 +1,7 @@
 import { expect, test, type Page as Tab } from '@playwright/test'
 import { evaluate } from '../../src/engine/evaluate'
 import { orth } from '../../src/engine/grid'
-import { content } from '../../src/grid/content'
+import { content, type Kind } from '../../src/grid/content'
 import { FLOORS, generateGrid, type Grid } from '../../src/grid/generate'
 import { settle } from '../../src/grid/page'
 import { newRun, type RunState } from '../../src/run/run'
@@ -128,6 +128,86 @@ test('a mouse click onto the Exit shows the result', async ({ page: tab }) => {
   await cell(tab, first.route.at(-1)!).click()
   await expect(tab.getByRole('heading', { name: 'Floor cleared' })).toBeVisible()
 })
+
+/** A page written as words, one row per line, for trying a certain scene. */
+function drawn(text: string, route: readonly number[] = []): Grid {
+  const rows = text.trim().split('\n').map((r) => r.trim().split(/\s+/) as Kind[])
+  return { page: { w: rows[0].length, h: rows.length, cells: rows.flat() }, route }
+}
+
+test('the page scrolls along with the explorer', async ({ page: tab }) => {
+  await tab.setViewportSize({ width: 1440, height: 700 })
+  await open(tab)
+  await walk(tab, { ...first, route: first.route.slice(0, -1) })
+  const place = () => tab.evaluate(() => {
+    const desk = document.querySelector('.desk')!
+    const box = desk.getBoundingClientRect()
+    const here = document.querySelector('.cell.here')!.getBoundingClientRect()
+    return { inside: here.top >= box.top && here.bottom <= box.bottom, scrolled: desk.scrollTop > 100 }
+  })
+  await expect.poll(place).toEqual({ inside: true, scrolled: true })
+})
+
+test('Giants crush on stage first, and the crushed cells then show as empty', async ({ page: tab }) => {
+  await open(tab, drawn(`start moss moss moss
+                         giant skeleton goblin giant`))
+  await expect(tab.locator('.actor')).toHaveCount(0)
+  await tab.keyboard.press('ArrowRight')
+  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 6)).not.toHaveClass(/gone/)
+  await tab.keyboard.press('ArrowDown')
+  // Two Giants, two victims and the explorer.
+  await expect(tab.locator('.actor')).not.toHaveCount(0)
+  await expect(cell(tab, 5)).not.toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 5)).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 6)).toHaveClass(/gone/)
+  await expect(tab.locator('.actor')).toHaveCount(0)
+  await expect(tab.locator('.away')).toHaveCount(0)
+})
+
+test('a key ends a death scene without doing anything else', async ({ page: tab }) => {
+  await open(tab, drawn('start planks lava exit'))
+  await tab.keyboard.press('ArrowRight')
+  await expect(tab.getByRole('heading', { name: 'You died' })).toHaveCount(0)
+  await tab.keyboard.press('ArrowRight')
+  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible({ timeout: 300 })
+  await expect(tab.getByText('Attempt 1')).toBeVisible()
+})
+
+test('leaving during a scene is safe', async ({ page: tab }) => {
+  await open(tab, drawn('start planks lava exit'))
+  await tab.keyboard.press('ArrowRight')
+  await tab.getByRole('button', { name: 'Menu' }).click()
+  await expect(tab.getByRole('button', { name: /^Continue/ })).toBeVisible()
+  await tab.waitForTimeout(1500)
+})
+
+test('less motion means no scenes', async ({ page: tab }) => {
+  await tab.emulateMedia({ reducedMotion: 'reduce' })
+  await open(tab, drawn('start planks lava exit'))
+  await tab.keyboard.press('ArrowRight')
+  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible({ timeout: 300 })
+})
+
+/** Every kind of scene, played to its end in the browser. The page fails the test if one throws or never finishes. */
+const SCENES: readonly (readonly [string, string, number])[] = [
+  ['fight', 'start dwarf orc orc', 1], ['bite and strike', 'start thief vampire moss', 1], ['fall', 'start pit moss moss', 1], ['impale', 'start spikes moss moss', 1],
+  ['sink', 'start swamp moss moss', 1], ['swarm', 'start wolf wolf wolf', 1], ['poison', 'start moss snake moss', 1], ['curse', 'start moss mummy moss', 1],
+  ['gaze', 'start moss moss cyclops', 1], ['shock', 'start electric generator moss', 1], ['dark', 'start shadow wisp moss', 1], ['aura', 'start moss moss reaper', 1],
+  ['wail', 'start goblin banshee moss', 1], ['web', 'start moss spider moss', 1], ['charge', 'start moss moss minotaur', 1], ['stone', 'start goblin moss medusa', 1],
+  ['reflect', 'start medusa mirror moss', 1], ['take', 'start gold moss exit', 1], ['shoot', 'start bow moss moss moss moss skeleton', 1],
+  ['blast', 'start molotov skeleton exit', 1], ['light', 'start shadow torch wisp', 1], ['leave', 'start exit moss moss', 1], ['hush', 'start moss wraith mage', 1],
+]
+for (const [name, text, tile] of SCENES) {
+  test(`scene: ${name}`, async ({ page: tab }) => {
+    await open(tab, drawn(text))
+    await tab.keyboard.press('ArrowRight')
+    await expect(tab.locator('.actor')).not.toHaveCount(0)
+    await expect(tab.locator('.actor')).toHaveCount(0, { timeout: 4000 })
+    await expect(tab.locator('.away')).toHaveCount(0)
+    await expect(cell(tab, tile)).toHaveAccessibleName(/you are here|found to be barred/)
+  })
+}
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })

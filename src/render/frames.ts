@@ -25,16 +25,27 @@ export function spriteOf(kind: Kind): string {
   return `g_${kind}`
 }
 
-/** An atlas sprite as an HTML element. The CSS variable --k sets its whole-number scale. Decorative: the name beside it carries the meaning. */
+/** True when the player has asked their system for less motion. */
+export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const px = (n: number): string => `calc(${n}px * var(--k))`
+
+/** Runs through the frames of a sprite. */
+export function animateFrames(el: HTMLElement, name: string, options: KeyframeAnimationOptions): Animation {
+  const steps = framesOf(name).map((f) => ({ backgroundPosition: `${px(-frames[f].frame.x)} ${px(-frames[f].frame.y)}`, easing: 'steps(1, end)' }))
+  return el.animate([...steps, steps.at(-1)!], options)
+}
+
+/** An atlas sprite as an HTML element. Lava, torches and generators keep moving. The CSS variable --k sets its whole-number scale. Decorative: the name beside it carries the meaning. */
 export function icon(name: string): HTMLElement {
   const { x, y, w, h } = frames[framesOf(name)[0]].frame
   const el = document.createElement('span')
   el.className = 'icon'
   el.setAttribute('aria-hidden', 'true')
-  const px = (n: number): string => `calc(${n}px * var(--k))`
   Object.assign(el.style, {
     width: px(w), height: px(h), backgroundImage: `url(${ATLAS_IMAGE})`,
     backgroundPosition: `${px(-x)} ${px(-y)}`, backgroundSize: `${px(sheetW)} ${px(sheetH)}`,
   })
+  if (framesOf(name).length > 1 && !name.startsWith('fx_') && !calm()) animateFrames(el, name, { duration: 1100, iterations: Infinity })
   return el
 }

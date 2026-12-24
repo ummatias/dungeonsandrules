@@ -8,8 +8,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5188',
     viewport: { width: 1280, height: 800 },
-    reducedMotion: 'reduce',
-    
+    reducedMotion: 'no-preference',
   },
   // Waits for Vite's own message. Probing the port hangs under WSL's mirrored networking, where unused ports never refuse.
   webServer: {

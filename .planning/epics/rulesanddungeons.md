@@ -47,6 +47,7 @@ then builds on it.
 | 7 | Remaining items, terrain and mechanisms | done | [spec](../specs/07-items-terrain.md) | [plan](../plans/07-items-terrain.md) | #5 | L |
 | 8 | Encounters, bosses and balance | done | [spec](../specs/08-encounters.md) | [plan](../plans/08-encounters.md) | #6, #7 | M |
 | 9 | Dense grid redesign (replaces the rooms, map and screens of 2, 4, 5 and 8) | done | [spec](../specs/09-dense-grid.md) | [plan](../plans/09-dense-grid.md) | #1, #6, #7 | L |
+| 10 | Auto-scroll and animated scenes | done | [spec](../specs/10-motion.md) | in the spec | #9 | M |
 
 ---
 

@@ -3,18 +3,22 @@ import { next, orth, xOf, yOf } from '../engine/grid'
 import type { Dir } from '../engine/types'
 import { content, KINDS, type Kind } from '../grid/content'
 import type { Page } from '../grid/page'
-import { explain, whySafe, type Reason } from '../grid/play'
+import { explain, whySafe, type Outcome, type Reason } from '../grid/play'
 import { ruleTitle } from '../engine/rules'
-import { icon } from '../render/frames'
+import { goneCells, replay, sceneOf } from '../grid/scene'
+import { calm, icon } from '../render/frames'
 import {
   FLOOR_NAMES, gridOf, mark, reasonsFor, retry, settledOf, stepTo, treasure, worldOf, type FloorResult, type Mark, type RunState,
 } from '../run/run'
 import { h, fill } from './dom'
 import { art, face, pencil } from './sheet'
+import { Stage } from './stage'
 
 const KEYS: Readonly<Record<string, Dir>> = {
   ArrowUp: 'N', ArrowRight: 'E', ArrowDown: 'S', ArrowLeft: 'W', w: 'N', d: 'E', s: 'S', a: 'W',
 }
+/** How far down the visible page the explorer is kept. */
+const VIEW_LINE = 0.4
 const ZOOM_KEY = 'rulesanddungeons.zoom'
 
 interface Options {
@@ -32,6 +36,10 @@ export class GridScreen {
   private readonly page: Page
   private readonly cells: HTMLButtonElement[]
   private readonly line: ReturnType<typeof pencil>
+  private readonly stage: Stage
+  private readonly desk: HTMLElement
+  /** Cells whose scene has played, so a retry over known ground stays quick. */
+  private readonly watched = new Set<number>()
   private readonly card = h('section', { class: 'card', 'aria-label': 'Selected cell' })
   private readonly status = h('p', { class: 'status', role: 'status' })
   private readonly stats = h('p', { class: 'stats' })
@@ -56,12 +64,14 @@ export class GridScreen {
       onclick: () => this.press(i),
       oncontextmenu: (e: Event) => { e.preventDefault(); if (this.pointer === 'mouse') this.cycle(i) },
     }))
+    this.stage = new Stage(this.page, this.cells)
     const rows = Array.from({ length: this.page.h }, (_, y) => h('div', { role: 'row', class: 'row' },
       h('span', { class: 'number', role: 'rowheader' }, String(y + 1)), ...this.cells.slice(y * this.page.w, (y + 1) * this.page.w)))
     const sheet = h('div', {
       class: 'cells numbered', role: 'grid', 'aria-label': FLOOR_NAMES[this.run.floor], style: `--cols:${this.page.w}`,
       onpointerleave: () => this.look(-1), onkeydown: (e: KeyboardEvent) => this.key(e),
-    }, ...rows, this.line.el)
+    }, ...rows, this.line.el, this.stage.layer)
+    this.desk = h('div', { class: 'desk' }, sheet)
     this.root = h('main', { class: 'floor' },
       h('header', { class: 'bar' },
         h('div', {}, h('p', { class: 'place' }, `Floor ${this.run.floor + 1} of 3`), h('h1', {}, FLOOR_NAMES[this.run.floor])),
@@ -69,8 +79,8 @@ export class GridScreen {
         h('div', { class: 'tools' },
           h('button', { class: 'quiet zoom', onclick: () => this.zoom() }, 'Zoom'),
           h('button', { class: 'quiet', onclick: () => this.again() }, 'Start over'),
-          h('button', { class: 'quiet', onclick: options.onTitle }, 'Menu'))),
-      h('div', { class: 'desk' }, sheet),
+          h('button', { class: 'quiet', onclick: () => { this.stage.clear(); options.onTitle() } }, 'Menu'))),
+      this.desk,
       h('aside', { class: 'side' }, this.status, this.card, this.rules()))
     if (localStorage.getItem(ZOOM_KEY) === 'small') this.root.classList.add('small')
     this.status.textContent = options.hint ?? ''
@@ -80,7 +90,14 @@ export class GridScreen {
   /** Call once the screen is on the page. */
   focus(): void {
     this.cells[this.cursor].focus({ preventScroll: true })
-    this.cells[this.cursor].scrollIntoView({ block: 'center' })
+    this.follow(this.cursor, 'instant')
+  }
+
+  /** Keeps a cell in view, with more of the page ahead of it than behind. */
+  private follow(tile: number, behavior: ScrollBehavior = 'smooth'): void {
+    const cell = this.cells[tile].getBoundingClientRect()
+    const desk = this.desk.getBoundingClientRect()
+    this.desk.scrollBy({ top: cell.top + cell.height / 2 - (desk.top + desk.height * VIEW_LINE), behavior: calm() ? 'instant' : behavior })
   }
 
   private get run(): RunState {
@@ -99,15 +116,30 @@ export class GridScreen {
   private look(tile: number): void {
     if (tile === this.peek) return
     this.peek = tile
+    if (this.stage.busy) return
     this.renderCard()
     this.renderAim()
   }
 
   /** A mouse has already shown the rule by hovering, so one click steps. Touch reads first and steps on the second tap. */
   private press(tile: number): void {
+    if (this.skipScene()) return
     const read = this.pointer === 'mouse' || this.cursor === tile
     if (read && this.run.phase === 'playing' && orth(this.page, worldOf(this.run).player).includes(tile)) this.step(tile)
     else this.select(tile)
+  }
+
+  /** Any input jumps to the end of a scene. True when that is all it should do, because the scene ended the attempt. */
+  private skipScene(): boolean {
+    if (!this.stage.busy) return false
+    this.stage.skip()
+    return this.run.phase !== 'playing'
+  }
+
+  /** Shows on a cleared page what happened on a cell. */
+  private replay(tile: number): void {
+    const { world, past } = settledOf(this.run)
+    this.stage.play(replay(this.page, past, world, tile), null, () => { this.renderCard(); this.renderAim() })
   }
 
   private select(tile: number): void {
@@ -115,11 +147,16 @@ export class GridScreen {
     this.bump = null
     this.render()
     this.cells[tile].focus({ preventScroll: true })
-    this.cells[tile].scrollIntoView({ block: 'nearest' })
+    this.cells[tile].scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
+    if (this.run.phase === 'cleared' || this.run.phase === 'won') this.replay(tile)
   }
 
   private key(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Shift' || e.key === 'Tab') return
+    if (this.skipScene()) {
+      e.preventDefault()
+      return
+    }
     const name = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const dir = KEYS[name]
     this.peek = -1
@@ -147,6 +184,7 @@ export class GridScreen {
       this.status.textContent = 'You marked this cell deadly. Remove the mark if you want to step on it.'
       return
     }
+    const before = worldOf(this.run)
     const { run, outcome } = stepTo(this.run, tile)
     this.options.set(run)
     this.bump = null
@@ -155,23 +193,40 @@ export class GridScreen {
       this.status.textContent = outcome.reason
       return
     }
+    const all = sceneOf(this.page, settledOf(run).past, before, tile, outcome)
+    const beats = this.watched.has(tile) && outcome.type === 'moved' && run.phase === 'playing' ? all.filter((b) => b.act === 'walk') : all
+    this.watched.add(tile)
+    // The explorer is on the stage now, so the cell left behind shows its own content again.
+    this.unhero(before.player)
+    this.follow(outcome.type === 'barred' ? before.player : tile)
+    this.stage.play(beats, before.player, () => this.arrive(tile, outcome))
+  }
+
+  private unhero(tile: number): void {
+    const el = this.cells[tile]
+    el.dataset.look = 'face'
+    el.replaceChildren(...face(this.page.cells[tile]))
+  }
+
+  /** Shows the result of a step, once its scene is over. */
+  private arrive(tile: number, outcome: Exclude<Outcome, { type: 'refused' }>): void {
+    const { run } = this
     if (outcome.type === 'barred') {
       this.bump = { tile, reasons: reasonsFor(run, tile, outcome) }
       this.status.textContent = `The way into ${content(this.page.cells[tile]).name} is barred.`
       this.cursor = tile
     } else {
       this.cursor = worldOf(run).player
-      const got = outcome.events.find((e) => e.type === 'collect')
-      if (got && run.phase === 'playing') this.status.textContent = `${content(this.page.cells[tile]).name}: done.`
+      if (run.phase === 'playing' && outcome.events.some((e) => e.type === 'collect')) this.status.textContent = `${content(this.page.cells[tile]).name}: done.`
     }
     this.render()
     const ended = this.card.querySelector<HTMLElement>('.primary')
     const focus = run.phase === 'playing' ? this.cells[worldOf(run).player] : ended ?? this.cells[this.cursor]
     focus.focus({ preventScroll: true })
-    this.cells[this.cursor].scrollIntoView({ block: 'nearest' })
   }
 
   private again(): void {
+    this.stage.skip()
     if (this.run.phase === 'cleared' || this.run.phase === 'won' || !this.run.walked.length) return
     this.options.set(retry(this.run))
     this.bump = null
@@ -182,6 +237,7 @@ export class GridScreen {
   }
 
   private mark(tile: number, as: Mark): void {
+    this.stage.skip()
     if (this.run.phase !== 'playing' || content(this.page.cells[tile]).looks === 'wall') return
     this.options.set(mark(this.run, tile, as))
     this.render()
@@ -209,11 +265,12 @@ export class GridScreen {
     const tiles = over ? evaluate(settledOf(run).world.core).tiles : null
     const sources = new Set(this.reasons().flatMap((r) => r.from))
     const walked = new Set(run.walked)
+    const gone = goneCells(page, settledOf(run).past, world, run.walked)
     this.cells.forEach((el, i) => {
       const kind = page.cells[i]
       const here = i === world.player
       const flags = {
-        here, walked: walked.has(i), fatal: here && run.phase === 'dead', source: sources.has(i) && !here,
+        here, gone: gone.has(i) && !here, walked: walked.has(i), fatal: here && run.phase === 'dead', source: sources.has(i) && !here,
         'mark-safe': run.marks[i] === 'safe', 'mark-deadly': run.marks[i] === 'deadly',
         'found-deadly': run.found[i] === 'deadly', 'found-barred': run.found[i] === 'barred',
         // Only after the floor is cleared.
@@ -222,7 +279,7 @@ export class GridScreen {
       for (const [name, on] of Object.entries(flags)) el.classList.toggle(name, on)
       el.tabIndex = i === this.cursor ? 0 : -1
       const notes = [
-        here && 'you are here', run.marks[i] && `marked ${run.marks[i]}`, run.found[i] && `found to be ${run.found[i]}`, walked.has(i) && !here && 'walked',
+        here && 'you are here', run.marks[i] && `marked ${run.marks[i]}`, run.found[i] && `found to be ${run.found[i]}`, walked.has(i) && !here && 'walked', gone.has(i) && !here && 'now empty',
       ].filter(Boolean)
       el.setAttribute('aria-label', [`${content(kind).name}, row ${yOf(page, i) + 1}, column ${xOf(page, i) + 1}`, ...notes].join(', '))
       const look = here ? (run.phase === 'dead' ? 'fallen' : 'hero') : 'face'

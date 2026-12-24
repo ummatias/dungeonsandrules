@@ -49,6 +49,17 @@ button.cell:hover { background: #2f2847; }
 .cells polyline { fill: none; stroke: var(--brass); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .75; }
 .cells polyline.earlier { stroke: var(--bone-dim); stroke-width: 2; stroke-dasharray: 3 7; opacity: .7; }
 
+/* Scenes. They play above the page and never catch the mouse. */
+.stage { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.actor { position: absolute; width: 0; height: 0; display: grid; grid-template: 0 / 0; place-items: center; }
+.body { display: grid; place-items: center; transform-origin: 50% 80%; }
+.away { visibility: hidden; }
+.beam { position: absolute; height: 6px; margin-top: -3px; transform-origin: 0 50%; background: var(--beam); box-shadow: 0 0 0 3px color-mix(in srgb, var(--beam) 35%, transparent); }
+.beam.web { height: 2px; margin-top: -1px; box-shadow: none; }
+.ring { position: absolute; border: 6px solid var(--beam); border-radius: 50%; }
+.light { --beam: #fff0a8; } .blue { --beam: #4f93cf; } .violet { --beam: #9a5fb8; } .green { --beam: #6aa35a; } .red { --beam: #e2503f; } .bone, .web { --beam: #dfe3e4; }
+.cell.gone .art { opacity: .22; }
+
 /* Marks sit in the corner: a cross for deadly, a tick for safe. What was learned the hard way is filled in. */
 .cell::after { position: absolute; top: 2px; right: 3px; min-width: 20px; height: 20px; display: grid; place-items: center; font: 700 1rem/1 'Alegreya Sans', sans-serif; }
 .cell.mark-safe::after { content: '✓'; color: var(--ink); background: var(--ward); }

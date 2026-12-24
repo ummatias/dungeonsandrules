@@ -22,15 +22,19 @@ npm run build      # type check and production build in dist/
 | X, C or right click | Mark a cell deadly or safe |
 | Mouse | Hover to read a cell, click a neighbour to step |
 | Touch | Tap to read, tap again to step |
+| Any key or click during a scene | Skip to its end |
+
+Scenes only ever show what a step has already triggered, so they never give an answer away. They are off when the
+system asks for less motion.
 
 ## Layout
 
 | Folder | Holds |
 |---|---|
 | `src/engine` | The rules from `dungensandrules.md`. Pure functions, no screens. |
-| `src/grid` | What cells can hold (`content.ts`), settling a page, stepping, and the generator |
+| `src/grid` | What cells can hold (`content.ts`), settling a page, stepping, the generator, and what each step shows (`scene.ts`) |
 | `src/run` | Attempts, marks, floors and saving |
-| `src/ui`, `src/render` | The HTML screens and the sprites |
+| `src/ui`, `src/render` | The HTML screens, the stage that performs scenes, and the sprites |
 | `art`, `scripts` | Pixel art sources and the script that builds the atlas (needs a clone of `pxl`) |
 | `.planning` | Epic, specs and plans. Spec 9 describes this version. |
 
