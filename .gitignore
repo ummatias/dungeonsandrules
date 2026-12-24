@@ -12,3 +12,4 @@ pxl/
 # Local secrets and settings
 .env*
 .claude/settings.local.json
+.worktrees/
