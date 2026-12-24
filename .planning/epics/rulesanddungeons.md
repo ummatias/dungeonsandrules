@@ -36,8 +36,8 @@ then builds on it.
 | 1 | Rule engine | done | [spec](../specs/01-rule-engine.md) | [plan](../plans/01-rule-engine.md) | — | L |
 | 2 | Solver, room generator and floor graph | done | [spec](../specs/02-solver-and-generation.md) | [plan](../plans/02-solver-and-generation.md) | #1 | L |
 | 3 | Isometric pixel art set | done | [spec](../specs/03-pixel-art.md) | [plan](../plans/03-pixel-art.md) | — | L |
-| 4 | Tactical room screen | building | [spec](../specs/04-room-screen.md) | [plan](../plans/04-room-screen.md) | #1, #3 | L |
-| 5 | Run loop: map, rewards, death, saving | todo | — | — | #2, #4 | M |
+| 4 | Tactical room screen | done | [spec](../specs/04-room-screen.md) | [plan](../plans/04-room-screen.md) | #1, #3 | L |
+| 5 | Run loop: map, rewards, death, saving | building | [spec](../specs/05-run-loop.md) | [plan](../plans/05-run-loop.md) | #2, #4 | M |
 
 ### Milestone B: full catalogue
 
