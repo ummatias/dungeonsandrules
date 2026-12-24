@@ -1,0 +1,6 @@
+include("palette.px.js")
+include("ground.px.js")
+include("creatures.px.js")
+include("items.px.js")
+include("effects.px.js")
+sheet("atlas", ["g_*", "c_*", "hero_*", "f_*", "i_*", "fx_*"], { pad: 1 })

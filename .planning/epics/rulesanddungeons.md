@@ -1,7 +1,7 @@
 # Epic: rulesanddungeons
 
 **Created**: 2026-12-23
-**Status**: planning (waiting for epic approval)
+**Status**: done (2026-12-23), on local branch `feature/rulesanddungeons`
 **Owner**: team
 **Source**: `dungensandrules.md` (section numbers below refer to it)
 
@@ -18,12 +18,12 @@ then builds on it.
 
 ## Success Criteria
 
-- [ ] A full floor is playable from entrance to boss in the browser: 16-22 rooms, forward branches only, whole map visible.
-- [ ] Every generated room is proven winnable by a solver. An automated test checks this over at least 500 seeds.
-- [ ] The same seed, generator version and recorded difficulty always give the same room, and the same actions always give the same result.
-- [ ] Every deadly tile can be inspected before moving and names its rule and source. Every death report shows the same chain.
-- [ ] No danger is shown by color alone. The game is fully playable by keyboard and usable at 375, 768 and 1440 px wide.
-- [ ] Every implemented rule (R01-R70, except those the plan reserves) has at least one test named after its ID.
+- [x] A full floor is playable from entrance to boss in the browser: 16-22 rooms, forward branches only, whole map visible.
+- [x] Every generated room is proven winnable by a solver. An automated test checks this over at least 500 seeds.
+- [x] The same seed, generator version and recorded difficulty always give the same room, and the same actions always give the same result.
+- [x] Every deadly tile can be inspected before moving and names its rule and source. Every death report shows the same chain.
+- [x] No danger is shown by color alone. The game is fully playable by keyboard and usable at 375, 768 and 1440 px wide.
+- [x] Every implemented rule (R01-R70, except R32, reserved by the plan, and R40, which has nothing to protect against) has at least one test named after its ID.
 
 ---
 
@@ -33,19 +33,23 @@ then builds on it.
 
 | # | Feature | Status | Spec | Plan | Depends On | Effort |
 |---|---------|--------|------|------|------------|--------|
-| 1 | Rule engine | todo | — | — | — | L |
-| 2 | Solver, room generator and floor graph | todo | — | — | #1 | L |
-| 3 | Isometric pixel art set | todo | — | — | — | L |
-| 4 | Tactical room screen | todo | — | — | #1, #3 | L |
-| 5 | Run loop: map, rewards, death, saving | todo | — | — | #2, #4 | M |
+| 1 | Rule engine | done | [spec](../specs/01-rule-engine.md) | [plan](../plans/01-rule-engine.md) | — | L |
+| 2 | Solver, room generator and floor graph | done | [spec](../specs/02-solver-and-generation.md) | [plan](../plans/02-solver-and-generation.md) | #1 | L |
+| 3 | Isometric pixel art set | done | [spec](../specs/03-pixel-art.md) | [plan](../plans/03-pixel-art.md) | — | L |
+| 4 | Tactical room screen | done | [spec](../specs/04-room-screen.md) | [plan](../plans/04-room-screen.md) | #1, #3 | L |
+| 5 | Run loop: map, rewards, death, saving | done | [spec](../specs/05-run-loop.md) | [plan](../plans/05-run-loop.md) | #2, #4 | M |
 
 ### Milestone B: full catalogue
 
 | # | Feature | Status | Spec | Plan | Depends On | Effort |
 |---|---------|--------|------|------|------------|--------|
-| 6 | Remaining creatures | todo | — | — | #5 | L |
-| 7 | Remaining items, terrain and mechanisms | todo | — | — | #5 | L |
-| 8 | Encounters, bosses and balance | todo | — | — | #6, #7 | M |
+| 6 | Remaining creatures | done | [spec](../specs/06-creatures.md) | [plan](../plans/06-creatures.md) | #5 | L |
+| 7 | Remaining items, terrain and mechanisms | done | [spec](../specs/07-items-terrain.md) | [plan](../plans/07-items-terrain.md) | #5 | L |
+| 8 | Encounters, bosses and balance | done | [spec](../specs/08-encounters.md) | [plan](../plans/08-encounters.md) | #6, #7 | M |
+| 9 | Dense grid redesign (replaces the rooms, map and screens of 2, 4, 5 and 8) | done | [spec](../specs/09-dense-grid.md) | [plan](../plans/09-dense-grid.md) | #1, #6, #7 | L |
+| 10 | Auto-scroll and animated scenes | done | [spec](../specs/10-motion.md) | in the spec | #9 | M |
+| 11 | Sound effects | done | [spec](../specs/11-sound.md) | in the spec | #10 | M |
+| 12 | Portuguese and favicon | done | [spec](../specs/12-portuguese-and-favicon.md) | in the spec | #11 | S |
 
 ---
 
@@ -115,5 +119,5 @@ length and unused items for the values listed in §10.2.
 - **Stack**: Phaser 4, TypeScript, Vite, Vitest, Playwright. Browser only; the repo's Kotlin, database and Terraform rules do not apply.
 - **Art**: isometric pixel art with `pxl`. The plan fixes pixel art, so voxel (`kiln`) is out. `codixel` needs a reference image from you.
 - **Left out, as the plan reserves them (§10.1)**: Dragon and Sword (R32), Broodmother and Beetle, multi-page dungeons, progression between runs.
-- **Audio** is not in the plan, so it is not included.
+- **Audio** is not in the plan. Sound effects were added later at the user's request (feature 11). There is no music.
 - The folder is not a git repository, so there will be no branches, commits or PR unless one is created.
