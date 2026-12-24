@@ -118,6 +118,96 @@ export const LOCKS: readonly Lock[] = [
     },
   },
   {
+    id: 'web-gate', title: 'Sealed in Silk', tier: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('spider', s.x + s.rng.int(1, 2), s.y)
+      key(d, s, 'molotov')
+    },
+  },
+  {
+    id: 'horde-gate', title: 'The Horde', tier: 2, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('zombie', s.x + 1, s.y)
+      d.creature('zombie', s.x + 1, s.y + (s.y >= d.h / 2 ? -1 : 1))
+      key(d, s, 'molotov')
+    },
+  },
+  {
+    // The Troll undoes a careless throw: both must burn at once.
+    id: 'troll-gate', title: 'Unquiet Bones', tier: 3, floor: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('skeleton', s.x, s.y)
+      d.creature('troll', s.x + 1, s.y)
+      d.reserve(s.x + 1, s.y - 1)
+      d.reserve(s.x + 1, s.y + 1)
+      key(d, s, 'molotov')
+    },
+  },
+  {
+    // Opening the door lets the Giants see each other, and they crush what stands between them.
+    id: 'giant-press', title: 'Between Giants', tier: 3, floor: 1, kind: 'lever',
+    build: (d, s) => {
+      wallOff(d, s)
+      const door = d.set(s.x, s.y, 'door')
+      d.creature('skeleton', s.x - 1, s.y)
+      d.creature('giant', s.x - 2, s.y)
+      d.creature('giant', s.x + 2, s.y)
+      d.reserve(s.x - 1, s.y - 1)
+      d.reserve(s.x - 1, s.y + 1)
+      d.reserve(s.x + 1, s.y - 1)
+      d.reserve(s.x + 1, s.y + 1)
+      d.fixture('lever', ...d.spot(s.rng, s.before), { links: [{ type: 'terrain', at: door, a: 'door', b: 'door_open' }] })
+    },
+  },
+  {
+    id: 'bull-lane', title: 'Bull Run', tier: 3, floor: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('minotaur', s.x + 2, s.y)
+      key(d, s, 'molotov')
+    },
+  },
+  {
+    id: 'stone-watch', title: 'Under Stone Eyes', tier: 3, floor: 1, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('goblin', s.x, s.y)
+      d.creature('gargoyle', s.after.x0 + s.rng.int(1, 2), s.y)
+      key(d, s, 'molotov')
+    },
+  },
+  {
+    id: 'reaper-gate', title: 'Deathly Quiet', tier: 4, floor: 2, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      d.creature('reaper', s.x + 2, s.y)
+      key(d, s, 'molotov')
+    },
+  },
+  {
+    id: 'titan-march', title: "The Titan's March", tier: 4, floor: 2, kind: 'lever',
+    build: (d, s) => {
+      wallOff(d, s, 1)
+      const titan = d.creature('titan', s.x - 3, s.y >= d.h / 2 ? s.y - 1 : s.y, { dir: 'E', on: true })
+      d.fixture('lever', ...d.spot(s.rng, s.before, (x) => x <= s.x - 2), { links: [{ type: 'entity', id: titan.id }] })
+    },
+  },
+  {
+    // Chuck keeps the Reaper quiet. Destroying Chuck along with the Minotaur is the mistake to avoid.
+    id: 'chuck-truce', title: 'Leave Chuck Be', tier: 5, floor: 2, kind: 'item',
+    build: (d, s) => {
+      wallOff(d, s)
+      const up = s.y >= d.h / 2 ? -1 : 1
+      d.creature('minotaur', s.x + 2, s.y)
+      d.creature('chuck', s.x + 1, s.y + up)
+      d.creature('reaper', s.x + 2, s.y + 2 * up)
+      key(d, s, 'molotov')
+    },
+  },
+  {
     id: 'mage-ward', title: 'Spare the Mage', tier: 4, kind: 'item',
     build: (d, s) => {
       wallOff(d, s)

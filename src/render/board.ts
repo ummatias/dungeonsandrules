@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { evaluate } from '../engine/evaluate'
+import { forecast } from '../engine/turn-changes'
 import { xOf, yOf } from '../engine/grid'
 import type { GameEvent, World } from '../engine/types'
 import { ATLAS_DATA, ATLAS_IMAGE, framesOf, spriteOf } from './frames'
@@ -232,7 +233,8 @@ export class Board {
     for (const c of core.corpses) this.ground.push(this.tileImage('bones', c.at, DEPTH.overlay, 12))
   }
 
-  private drawOverlays({ core }: World): void {
+  private drawOverlays(world: World): void {
+    const { core } = world
     for (const o of this.overlays) o.destroy()
     this.overlays = []
     const { tiles } = evaluate(core)
@@ -248,6 +250,11 @@ export class Board {
       if (t.deadly.length) add(t.deadly.some((c) => c.category === 'terrain' && c.from[0] === i) ? 'o_deadly_edge' : 'o_deadly', i)
       else if (t.countered.length) add('o_safe', i)
     })
+    if (world.status === 'playing') for (const e of forecast(world)) {
+      if (!('at' in e)) continue
+      add('o_omen', e.at, DEPTH.mark)
+      add('o_omen_up', e.at, DEPTH.actor + 1, -11)
+    }
     for (const i of core.gas) add('o_gas', i, DEPTH.low, 17)
     for (const t of core.timers) if (t.kind === 'smoke') add('o_smoke', t.at, DEPTH.actor, 14)
   }

@@ -1,6 +1,8 @@
 import { BALANCE } from './balance'
+import { footprint } from './evaluate'
 import { DIRS, orth, square, xOf, yOf } from './grid'
 import { step, TREASURE } from './step'
+import { forecast } from './turn-changes'
 import type { Action, Core, ItemKind, World } from './types'
 
 export type Solution =
@@ -57,7 +59,7 @@ function pathTo(end: Node): Action[] {
 export function usefulActions(world: World): Action[] {
   const { core, player } = world
   const actions: Action[] = DIRS.map((dir) => ({ type: 'move', dir }))
-  if (isChanging(core)) actions.push({ type: 'wait' })
+  if (isChanging(world)) actions.push({ type: 'wait' })
   const beside = orth(core, player)
   for (const e of core.entities) {
     if (e.type === 'fixture' && e.kind === 'lever' && beside.includes(e.at)) actions.push({ type: 'interact', target: e.at })
@@ -69,8 +71,8 @@ export function usefulActions(world: World): Action[] {
 }
 
 /** True when the room can change while the player only waits. */
-function isChanging(core: Core): boolean {
-  return core.timers.length > 0
+function isChanging(world: World): boolean {
+  return world.core.timers.length > 0 || forecast(world).length > 0
 }
 
 function itemActions(world: World, item: ItemKind): Action[] {
@@ -85,7 +87,7 @@ function itemActions(world: World, item: ItemKind): Action[] {
     case 'molotov':
       return distinct(square(core, player, BALANCE.throwRange), (t) => {
         const area = square(core, t, 1)
-        return core.entities.filter((e) => e.type === 'creature' && area.includes(e.at)).map((e) => e.id).join()
+        return core.entities.filter((e) => e.type === 'creature' && footprint(core, e).some((i) => area.includes(i))).map((e) => e.id).join()
       }).map(use)
     case 'frost':
       return distinct(square(core, player, BALANCE.throwRange), (t) => square(core, t, 1).filter((i) => core.terrain[i] === 'lava').join()).map(use)
@@ -99,6 +101,8 @@ function itemActions(world: World, item: ItemKind): Action[] {
  * a door may open later. That keeps "unsolvable" a proof rather than a guess.
  */
 const placementLines = perCore((core: Core, item: 'torch' | 'mirror'): ReadonlySet<number> => {
+  // A turned Cyclops gaze can reach any row or column, so nothing can be ruled out.
+  if (item === 'mirror' && core.entities.some((e) => e.kind === 'cyclops')) return new Set(core.terrain.map((_, i) => xOf(core, i)))
   const spots = item === 'mirror'
     ? core.entities.filter((e) => e.kind === 'medusa').map((e) => e.at)
     : [

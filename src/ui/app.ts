@@ -4,6 +4,7 @@ import { clearRun, loadRun, saveRun } from '../run/storage'
 import { MapScreen } from './map-screen'
 import { deathReport, rewardReport, victoryReport } from './report'
 import { RoomScreen } from './room-screen'
+import { Scout } from './scout'
 import { titleScreen } from './title-screen'
 
 const MESSAGES = {
@@ -17,6 +18,7 @@ export class App {
   private run: RunState | null = null
   private screen: { destroy(): void } | null = null
   private saveFailed = false
+  private readonly scout = new Scout()
 
   constructor(private readonly root: HTMLElement, private readonly board: Board, private readonly boardHost: HTMLElement) {}
 
@@ -60,6 +62,7 @@ export class App {
 
   private map(): void {
     this.leave()
+    this.scout.prepare(this.run!)
     const screen = new MapScreen(this.run!, (id) => { this.update(enterRoom(this.run!, id)); this.room() }, () => this.title())
     this.screen = screen
     this.show(screen.root)

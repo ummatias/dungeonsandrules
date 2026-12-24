@@ -1,8 +1,9 @@
-import { CREATURES, FIXTURES, ITEMS, TERRAIN } from '../engine/catalog'
+import { creatureName, CREATURES, FIXTURES, ITEMS, TERRAIN } from '../engine/catalog'
 import { evaluate } from '../engine/evaluate'
 import { DIRS, next } from '../engine/grid'
 import { step } from '../engine/step'
-import type { Action, Cause, Countered, Dir, Entity, World } from '../engine/types'
+import { forecast } from '../engine/turn-changes'
+import type { Action, Cause, Countered, Dir, Entity, GameEvent, World } from '../engine/types'
 
 export type TileState = 'safe' | 'deadly' | 'blocked' | 'protected'
 
@@ -16,6 +17,8 @@ export interface TileCard {
   readonly causes: readonly Cause[]
   readonly countered: readonly Countered[]
   readonly sources: readonly number[]
+  /** What the end of the next turn will do here, if nothing changes first. */
+  readonly omens: readonly string[]
   readonly entity: Entity | null
 }
 
@@ -44,7 +47,17 @@ export function describeTile(world: World, tile: number): TileCard {
     name: frozen && !entry ? 'Frozen Lava' : entry?.name ?? ground.name,
     text: frozen && !entry ? 'Safe while it lasts, unless active Lava is beside it.' : entry?.text ?? ground.text,
     countered: info.countered,
+    omens: forecast(world).flatMap((e) => ('at' in e && e.at === tile ? [`After your next turn: ${omen(e)}`] : [])),
     sources: [...new Set([...causes.flatMap((c) => c.from), ...info.countered.flatMap((c) => c.from)])].filter((s) => s !== tile),
+  }
+}
+
+function omen(e: GameEvent): string {
+  switch (e.type) {
+    case 'transform': return `becomes a ${creatureName(e.to)}.`
+    case 'revive': return `the ${creatureName(e.kind)} that fell here rises again.`
+    case 'destroy': return e.rule === 'R09' ? 'destroyed in the fight between Orcs and Dwarves.' : 'crushed between two Giants.'
+    default: return 'something changes here.'
   }
 }
 

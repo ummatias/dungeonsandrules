@@ -11,5 +11,9 @@ export default defineConfig({
     reducedMotion: 'reduce',
     launchOptions: { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] },
   },
-  webServer: { command: 'node node_modules/vite/bin/vite.js --port 5188 --strictPort', url: 'http://localhost:5188', reuseExistingServer: true },
+  // Waits for Vite's own message. Probing the port hangs under WSL's mirrored networking, where unused ports never refuse.
+  webServer: {
+    command: 'node node_modules/vite/bin/vite.js --port 5188 --strictPort',
+    wait: { stdout: /ready in/ },
+  },
 })

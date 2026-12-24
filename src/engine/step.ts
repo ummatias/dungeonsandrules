@@ -1,7 +1,8 @@
 import { BALANCE } from './balance'
 import { itemName } from './catalog'
-import { evaluate, isSolidFixture } from './evaluate'
+import { evaluate, footprint, isSolidFixture } from './evaluate'
 import { chebyshev, next, orth, square } from './grid'
+import { creaturePhase, destroy, type Change } from './turn-changes'
 import type {
   Action, Cause, Core, Entity, Fixture, GameEvent, ItemKind, Link, StepResult, Terrain, Timer, World,
 } from './types'
@@ -13,10 +14,6 @@ export const TREASURE: ReadonlySet<ItemKind> = new Set<ItemKind>(['gold', 'gem',
 
 const refuse = (reason: string): StepResult => ({ ok: false, reason })
 
-interface Change {
-  readonly core: Core
-  readonly events: readonly GameEvent[]
-}
 const changes = new WeakMap<Core, Map<string, Change>>()
 
 /**
@@ -72,9 +69,12 @@ class Turn {
   }
 
   destroy(targets: readonly Entity[], rule: `R${string}`): void {
-    if (!targets.length) return
-    this.patch({ entities: this.core.entities.filter((e) => !targets.includes(e)) })
-    for (const e of targets) this.events.push({ type: 'destroy', id: e.id, kind: e.kind, at: e.at, rule })
+    this.adopt(destroy(this.core, targets, rule))
+  }
+
+  adopt(change: Change): void {
+    this.core = change.core
+    this.events.push(...change.events)
   }
 
   lethalCauses(): Cause[] {
@@ -151,9 +151,13 @@ function interact(turn: Turn, target: number): string | null {
 /** Switches all linked targets at the same moment. */
 export function toggle(turn: Turn, links: readonly Link[]): void {
   const changes = new Map<number, Terrain>()
+  const switched = new Set<string>()
   for (const link of links) {
-    if (link.type !== 'terrain') continue
-    changes.set(link.at, turn.core.terrain[link.at] === link.a ? link.b : link.a)
+    if (link.type === 'terrain') changes.set(link.at, turn.core.terrain[link.at] === link.a ? link.b : link.a)
+    if (link.type === 'entity') switched.add(link.id)
+  }
+  if (switched.size) {
+    turn.patch({ entities: turn.core.entities.map((e) => (switched.has(e.id) && e.type !== 'pickup' ? { ...e, on: e.on === false } : e)) })
   }
   if (changes.size) turn.setTerrain(changes)
 }
@@ -186,7 +190,7 @@ function useItem(turn: Turn, action: Extract<Action, { type: 'use' }>): string |
     const area = square(turn.core, target, 1)
     turn.events.push({ type: 'throw', kind: item, at: target, area })
     if (item === 'molotov') {
-      turn.destroy(turn.core.entities.filter((e) => area.includes(e.at) && !(e.type === 'fixture' && isSolidFixture(e))), 'R34')
+      turn.destroy(turn.core.entities.filter((e) => footprint(turn.core, e).some((i) => area.includes(i)) && !(e.type === 'fixture' && isSolidFixture(e))), 'R34')
     } else {
       turn.addTimers('frozen', area.filter((i) => turn.core.terrain[i] === 'lava'), BALANCE.frozenTurns)
     }
@@ -207,6 +211,7 @@ function collect(turn: Turn): void {
 
 /** World changes after the player acts. Timers started by this very action do not tick yet. */
 function endOfTurn(turn: Turn, before: Core): void {
+  turn.adopt(creaturePhase(turn.core, turn.player))
   if (!turn.core.timers.length) return
   const started = turn.core.timers.filter((t) => !before.timers.includes(t))
   remember(turn, `end/${started.length}`, () => tickTimers(turn, started))

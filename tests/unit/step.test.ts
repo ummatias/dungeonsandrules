@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { step } from '../../src/engine/step'
-import { act, go, info, refused, room, tile } from './helpers'
+import { act, go, info, refused, room, rulesAt, tile } from './helpers'
 
 describe('movement', () => {
   test('moves one tile and keeps the same core', () => {
@@ -84,4 +84,13 @@ describe('R43 levers', () => {
     expect(refused(w, { type: 'interact', target: 0 })).toMatch(/next to/)
     expect(refused(act(w, go('W')), go('W'))).toMatch(/Lever/)
   })
+})
+
+test('R14 a lever can switch off a Titan band, and back on', () => {
+  const w = room('I..l@\n.....\n.....\n.....', { legend: { I: { creature: 'titan', dir: 'E' }, l: { fixture: 'lever', links: [{ type: 'entity', id: 'titan-1' }] } } })
+  const start = { ...w, player: tile(w, 4, 0), core: { ...w.core, entities: w.core.entities } }
+  expect(rulesAt(start, 3, 2)).toEqual(['R14'])
+  const off = act({ ...start }, { type: 'interact', target: 3 })
+  expect(rulesAt(off, 3, 2)).toEqual([])
+  expect(rulesAt(act(off, { type: 'interact', target: 3 }), 3, 2)).toEqual(['R14'])
 })

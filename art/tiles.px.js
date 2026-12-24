@@ -163,6 +163,18 @@ sprite("o_safe", O, (c) => { only(c, (x, y) => { if (x % 6 === 0 && y % 3 === 1)
 sprite("o_lit", O, (c) => { only(c, (x, y) => c.px(x, y, (x + y * 2) % 4 ? "#f3c34a2c" : "#fff0a850")) })
 sprite("o_hover", O, (c) => rim(c, "x"))
 sprite("o_target", O, (c) => { rim(c, "z"); for (const [x, y] of [[14, 6], [16, 8]]) c.rect(x, y, 2, 1, "Z") })
+// Brass corner brackets with a rising chevron: something changes here after the next turn.
+sprite("o_omen", O, (c) => {
+  for (const [x, y, w] of [[13, 1, 6], [13, 13, 6], [3, 6, 3], [26, 6, 3], [3, 8, 3], [26, 8, 3]]) c.rect(x, y, w, 1, "Z")
+  for (const y of [10, 12]) { c.line(12, y, 15, y - 2, "z"); c.line(16, y - 2, 19, y, "z") }
+})
+// Floats over a creature's head, where the tile mark would be hidden: two stacked chevrons with a dark edge.
+sprite("o_omen_up", { w: 13, h: 11 }, (c) => {
+  for (const y of [0, 5]) {
+    for (let k = 0; k <= 5; k++) for (const x of [6 - k, 6 + k]) c.rect(x, y + (k >> 1), 1, 4, "#0e0b14")
+    for (let k = 0; k <= 4; k++) for (const x of [6 - k, 6 + k]) { c.px(x, y + 1 + (k >> 1), "Z"); c.px(x, y + 2 + (k >> 1), "z") }
+  }
+})
 sprite("o_reach", O, (c) => { only(c, (x, y) => { if ((x + y) % 4 === 0 && y % 2) c.px(x, y, "#fff8ea70") }) })
 sprite("o_web", { w: 32, h: 15 }, (c) => {
   for (const [x, y] of [[1, 7], [30, 7], [15, 0], [15, 14], [8, 3], [23, 3], [8, 11], [23, 11]]) c.line(15, 7, x, y, "9")

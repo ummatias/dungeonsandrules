@@ -1,0 +1,3 @@
+import { everySeedIsWinnable } from './room-check'
+
+everySeedIsWinnable(['elite'], 4, 4)

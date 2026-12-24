@@ -7,7 +7,7 @@ import { LOCKS, type Lock } from './locks'
 import { Rng } from './rng'
 
 /** Raise this when a change alters generated rooms. Saves record it (section 8.4). */
-export const GENERATOR_VERSION = 1
+export const GENERATOR_VERSION = 2
 
 export const ARCHETYPES = ['traversal', 'interaction', 'puzzle', 'treasure', 'challenge', 'rest', 'elite', 'boss'] as const
 export type Archetype = (typeof ARCHETYPES)[number]
@@ -89,7 +89,7 @@ function tryRoom({ archetype, tier, floor }: RoomRequest, rng: Rng): GeneratedRo
   })
   for (const area of areas) decorate(d, rng, area)
   const hazards = shape.hazards && shape.hazards + Math.floor(tier / 2)
-  for (let n = 0; n < hazards; n++) placeHazard(d, rng, rng.pick(areas), tier, locks)
+  for (let n = 0; n < hazards; n++) placeHazard(d, rng, rng.pick(areas), tier, floor, locks)
   for (let n = 0; n < shape.treasure; n++) d.item(rng.chance(0.2) ? 'gem' : 'gold', ...d.spot(rng, rng.pick(areas)))
 
   const world = d.toWorld(rng.chance(0.5), rng.chance(0.5))
@@ -148,7 +148,16 @@ function decorate(d: Draft, rng: Rng, area: Area): void {
   }
 }
 
-const HAZARDS: readonly { readonly tier: number; readonly put: (d: Draft, x: number, y: number, rng: Rng) => void }[] = [
+type Put = (d: Draft, x: number, y: number, rng: Rng) => void
+const lone = (kind: CreatureKind): Put => (d, x, y) => { d.creature(kind, x, y) }
+/** A creature with a companion on a free tile beside it, when there is one. */
+const pair = (kind: CreatureKind, mate: (d: Draft, x: number, y: number, rng: Rng) => void): Put => (d, x, y, rng) => {
+  d.creature(kind, x, y)
+  const [dx, dy] = rng.pick([[1, 0], [0, 1], [-1, 0], [0, -1]])
+  if (d.isFree(x + dx, y + dy)) mate(d, x + dx, y + dy, rng)
+}
+
+const HAZARDS: readonly { readonly tier: number; readonly floor?: number; readonly put: (d: Draft, x: number, y: number, rng: Rng) => void }[] = [
   { tier: 1, put: (d, x, y) => { d.creature('skeleton', x, y) } },
   { tier: 1, put: (d, x, y) => { d.set(x, y, 'spikes') } },
   { tier: 1, put: (d, x, y) => { d.set(x, y, 'wall') } },
@@ -162,13 +171,38 @@ const HAZARDS: readonly { readonly tier: number; readonly put: (d: Draft, x: num
   { tier: 2, put: (d, x, y) => { d.creature('wraith', x, y) } },
   { tier: 2, put: (d, x, y) => { d.creature('mimic', x, y) } },
   { tier: 3, put: (d, x, y) => { d.creature('mage', x, y) } },
+  { tier: 1, put: lone('snake') },
+  { tier: 2, put: lone('mummy') },
+  { tier: 2, put: lone('spider') },
+  { tier: 2, put: pair('zombie', lone('zombie')) },
+  { tier: 1, put: pair('thief', (d, x, y) => { d.item('gold', x, y) }) },
+  { tier: 1, floor: 1, put: lone('ogre') },
+  { tier: 2, floor: 1, put: lone('ooze') },
+  { tier: 2, floor: 1, put: lone('troll') },
+  { tier: 2, floor: 1, put: pair('orc', lone('orc')) },
+  { tier: 2, floor: 1, put: pair('dwarf', lone('orc')) },
+  { tier: 2, floor: 1, put: lone('giant') },
+  { tier: 3, floor: 1, put: lone('minotaur') },
+  { tier: 3, floor: 1, put: lone('gargoyle') },
+  { tier: 3, floor: 1, put: lone('witch') },
+  { tier: 3, floor: 1, put: lone('medusa') },
+  { tier: 2, floor: 2, put: lone('demon') },
+  { tier: 2, floor: 2, put: lone('wisp') },
+  { tier: 3, floor: 2, put: pair('vampire', (d, x, y, rng) => { d.creature(rng.pick<CreatureKind>(['thief', 'cultist', 'bandit']), x, y) }) },
+  { tier: 3, floor: 2, put: lone('banshee') },
+  { tier: 3, floor: 2, put: lone('golem') },
+  { tier: 3, floor: 2, put: lone('cyclops') },
+  { tier: 4, floor: 2, put: lone('oracle') },
+  { tier: 5, floor: 2, put: lone('reaper') },
 ]
 
-function placeHazard(d: Draft, rng: Rng, area: Area, tier: number, locks: readonly Lock[]): void {
+function placeHazard(d: Draft, rng: Rng, area: Area, tier: number, floor: number, locks: readonly Lock[]): void {
   const ratsMatter = locks.some((l) => l.id === 'rat-gate')
-  const options = HAZARDS.filter((h) => h.tier <= tier && !(ratsMatter && h === HAZARDS[3]))
+  const options = HAZARDS.filter((h) => h.tier <= tier && (h.floor ?? 0) <= floor && !(ratsMatter && h === HAZARDS[3]))
   const [x, y] = d.spot(rng, area)
-  rng.pick(options).put(d, x, y, rng)
+  // Half the time, use what this floor introduced, so each floor has its own cast.
+  const fresh = options.filter((h) => h.floor === floor)
+  rng.pick(floor > 0 && fresh.length && rng.chance(0.5) ? fresh : options).put(d, x, y, rng)
 }
 
 /** An open room with a single Skeleton. Used only when every attempt fails, so a floor can always be built. */

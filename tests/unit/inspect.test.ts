@@ -54,3 +54,9 @@ describe('walking', () => {
     expect(walkPath(room('@K.'), 2)).toBeNull()
   })
 })
+
+test('a tile says what the end of the next turn will do to it', () => {
+  const w = room('Vh.\n...\n..@', { legend: { V: { creature: 'vampire' }, h: { creature: 'thief' } } })
+  expect(describeTile(w, 1).omens).toEqual(['After your next turn: becomes a Vampire.'])
+  expect(describeTile(w, 2).omens).toEqual([])
+})

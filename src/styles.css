@@ -177,3 +177,5 @@ dialog::backdrop { background: #0e0b14cc; }
   .ended .side { max-height: 56dvh; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; transition: none; } }
+
+.cause.omen { background: #43300f; color: var(--bone); }

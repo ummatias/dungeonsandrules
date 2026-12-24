@@ -1,3 +1,3 @@
 import { everySeedIsWinnable } from './room-check'
 
-everySeedIsWinnable(['boss'], 1, 2)
+everySeedIsWinnable(['boss'], 1, 3)

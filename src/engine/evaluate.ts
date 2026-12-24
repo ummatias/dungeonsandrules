@@ -1,9 +1,10 @@
 import { creatureName, fixtureName, terrainName } from './catalog'
 import { CREATURE_RULES, groupRules } from './creature-rules'
-import { DIRS, next, orth } from './grid'
+import { at, DIRS, next, orth, xOf, yOf } from './grid'
+import { golemProtection, suppress } from './suppress'
 import { terrainRules } from './terrain-rules'
 import type {
-  Beam, Cause, Core, Creature, CreatureInfo, CreatureKind, Dir, Evaluation, Fixture, HazardCategory, RuleId, Terrain, TileInfo,
+  Beam, Cause, Core, Creature, CreatureInfo, CreatureKind, Dir, Entity, Evaluation, Fixture, HazardCategory, RuleId, Terrain, TileInfo,
 } from './types'
 
 const BLOCKING: ReadonlySet<Terrain> = new Set<Terrain>(['wall', 'door', 'water'])
@@ -15,6 +16,14 @@ export const blocksMovement = (t: Terrain): boolean => BLOCKING.has(t)
 export const isOpaque = (t: Terrain): boolean => OPAQUE.has(t)
 export const isSolidFixture = (f: Fixture): boolean => !FLAT_FIXTURES.has(f.kind)
 
+/** The tiles an entity stands on. A Titan covers 2x2, with `at` as its north-west tile. */
+export function footprint(core: Core, e: Entity): number[] {
+  if (e.kind !== 'titan') return [e.at]
+  const x = xOf(core, e.at)
+  const y = yOf(core, e.at)
+  return [e.at, at(core, x + 1, y), at(core, x, y + 1), at(core, x + 1, y + 1)].filter((i) => i >= 0)
+}
+
 /** Shared by every tile nothing happens to. Most tiles are quiet, and the solver evaluates thousands of rooms. */
 const QUIET: TileInfo = Object.freeze({ deadly: [], blocked: [], countered: [], lit: false })
 const QUIET_LIT: TileInfo = Object.freeze({ ...QUIET, lit: true })
@@ -24,6 +33,8 @@ export interface Effect {
   readonly tile: number
   readonly emitter: Creature
   readonly cause: Cause
+  /** The rule behind the effect. The cause of a copied effect names R05 instead. */
+  readonly rule: RuleId
   /** The kind whose rule made this effect; differs from the emitter's for a Mimic. */
   readonly as: CreatureKind
   counter?: { rule: RuleId; text: string; from: number[] }
@@ -46,6 +57,8 @@ export class Room {
   readonly beams: Beam[] = []
   readonly occupant = new Map<number, Creature>()
   readonly petrified = new Set<string>()
+  /** Creatures that cannot be neutralized, with the Golem that shields each. */
+  protectedBy = new Map<string, Creature>()
   readonly notes = new Map<string, { rule: RuleId; text: string; from: number[] }[]>()
   roles: Role[] = []
 
@@ -54,7 +67,7 @@ export class Room {
     this.lit = Array<boolean>(core.terrain.length).fill(false)
     this.creatures = core.entities.filter((e) => e.type === 'creature')
     this.fixtures = core.entities.filter((e) => e.type === 'fixture')
-    for (const c of this.creatures) this.occupant.set(c.at, c)
+    for (const c of this.creatures) for (const i of footprint(core, c)) this.occupant.set(i, c)
   }
 
   /** The tile's own record, created the first time something happens to it. */
@@ -63,15 +76,18 @@ export class Room {
     return this.tiles[i]
   }
 
-  /** Tiles from `from` in one direction, up to the first tile that stops sight. */
+  /** Tiles from `from` in one direction, up to a Wall. A Titan can be seen, but nothing behind it can. */
   sight(from: number, dir: Dir): number[] {
     const path: number[] = []
-    for (let i = next(this.core, from, dir); i >= 0 && !isOpaque(this.core.terrain[i]); i = next(this.core, i, dir)) path.push(i)
+    for (let i = next(this.core, from, dir); i >= 0 && !isOpaque(this.core.terrain[i]); i = next(this.core, i, dir)) {
+      path.push(i)
+      if (this.occupant.get(i)?.kind === 'titan') break
+    }
     return path
   }
 
   neutralized(c: Creature): boolean {
-    return c.neutral === 'full'
+    return c.neutral === 'full' && !this.protectedBy.has(c.id)
   }
 
   active(c: Creature): boolean {
@@ -96,6 +112,9 @@ export class Room {
 
   /** Adds a lethal effect. Effects from a Mimic are reported as R05 and name what it copies. */
   lethal(role: Role, tile: number, rule: RuleId, category: HazardCategory, text: string, partners: readonly Creature[] = []): void {
+    // R12: nothing a creature does reaches an Oracle. Walls and water stay blocked, never deadly.
+    if (this.occupant.get(tile)?.kind === 'oracle' || blocksMovement(this.core.terrain[tile])) return
+    if (this.effects.some((e) => e.tile === tile && e.emitter === role.creature && e.rule === rule && e.as === role.kind)) return
     const copied = role.source !== role.creature
     const others = partners.filter((p) => p !== role.creature)
     const involved = copied ? [role.creature, role.source, ...others.filter((p) => p !== role.source)] : [role.creature, ...others]
@@ -103,6 +122,7 @@ export class Room {
     this.effects.push({
       tile,
       emitter: role.creature,
+      rule,
       as: role.kind,
       cause: {
         rule: copied ? 'R05' : rule,
@@ -138,7 +158,13 @@ export function evaluate(core: Core): Evaluation {
 function compute(core: Core): Evaluation {
   const room = new Room(core)
   spreadLight(room)
+  // A Golem that Medusa turns to stone stops shielding others, so protection is worked out again afterwards.
+  room.protectedBy = golemProtection(room)
   petrify(room)
+  room.protectedBy = golemProtection(room)
+  for (const [id, golem] of room.protectedBy) {
+    room.note(room.creatures.find((c) => c.id === id)!, 'R20', 'In line with a Crystal Golem, so nothing can neutralize it.', [golem.at])
+  }
   assignRoles(room)
   for (const role of room.roles) CREATURE_RULES[role.kind]?.(room, role)
   groupRules(room)
@@ -191,14 +217,16 @@ function petrify(room: Room): void {
       if (path.length) room.beams.push({ kind: 'gaze', source: medusa.id, path: [medusa.at, ...path] })
       for (const i of path) {
         const victim = room.occupant.get(i)
-        if (victim && !struck.has(victim)) struck.set(victim, medusa)
+        if (victim && victim.kind !== 'oracle' && !struck.has(victim)) struck.set(victim, medusa)
       }
     }
   }
   for (const [victim, medusa] of struck) {
     if (room.petrified.has(victim.id)) continue
     room.petrified.add(victim.id)
-    room.block(victim.at, 'R21', 'line', [medusa.at], `The ${creatureName(victim.kind)} is stone under Medusa's gaze. It blocks the way and does nothing else.`, [medusa.id])
+    for (const i of footprint(room.core, victim)) {
+      room.block(i, 'R21', 'line', [medusa.at], `The ${creatureName(victim.kind)} is stone under Medusa's gaze. It blocks the way and does nothing else.`, [medusa.id])
+    }
     room.note(victim, 'R21', "Turned to stone by Medusa's gaze.", [medusa.at])
   }
 }
@@ -226,16 +254,6 @@ function assignRoles(room: Room): void {
         room.roles.push({ creature, kind: source.kind, source })
       }
     }
-  }
-}
-
-/** Cancels creature effects. Every cancelled effect keeps a record of what cancelled it. */
-function suppress(room: Room): void {
-  const mage = room.roles.find((r) => r.kind === 'mage')
-  for (const e of room.effects) {
-    if (e.as !== 'wraith' || e.cause.category !== 'aura') continue
-    if (mage) e.counter = { rule: 'R07', text: 'The Mage silences every Wraith aura in the room.', from: [mage.creature.at] }
-    else if (room.lit[e.tile]) e.counter = { rule: 'R30', text: 'Torchlight clears the Wraith aura here.', from: litBy(room, e.tile) }
   }
 }
 

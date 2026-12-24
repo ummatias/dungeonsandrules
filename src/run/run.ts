@@ -1,6 +1,6 @@
 import type { Inventory, ItemKind, World } from '../engine/types'
 import { generateFloor, roomTier, TOOL_REWARDS, type Floor, type FloorRoom } from '../gen/floor'
-import { generateRoom, GENERATOR_VERSION, type GeneratedRoom } from '../gen/room'
+import { generateRoom, GENERATOR_VERSION, type GeneratedRoom, type RoomRequest } from '../gen/room'
 import { Rng } from '../gen/rng'
 
 export const FLOORS = 3
@@ -52,13 +52,31 @@ export function floorOf(run: RunState): Floor {
   return floorCache.floor
 }
 
-let roomCache: { key: string; room: GeneratedRoom } | null = null
+const ROOMS_KEPT = 8
+const roomCache = new Map<string, GeneratedRoom>()
+const requestFor = (run: RunState, room: FloorRoom, tier: number): RoomRequest =>
+  ({ seed: `${run.seed}/${run.floor}/${room.id}`, archetype: room.type, tier, floor: run.floor })
+
+/** Keeps a finished room. The same request always builds the same room, so it does not matter who built it. */
+export function keepRoom(request: RoomRequest, room: GeneratedRoom): void {
+  roomCache.set(JSON.stringify(request), room)
+  if (roomCache.size > ROOMS_KEPT) roomCache.delete(roomCache.keys().next().value!)
+}
+
 function generated(run: RunState, room: FloorRoom, tier: number): GeneratedRoom {
-  const key = `${run.seed}/${run.floor}/${room.id}/${tier}`
-  if (roomCache?.key !== key) {
-    roomCache = { key, room: generateRoom({ seed: `${run.seed}/${run.floor}/${room.id}`, archetype: room.type, tier, floor: run.floor }) }
-  }
-  return roomCache.room
+  const request = requestFor(run, room, tier)
+  const known = roomCache.get(JSON.stringify(request))
+  if (known) return known
+  const made = generateRoom(request)
+  keepRoom(request, made)
+  return made
+}
+
+/** The rooms that may be entered next and are not built yet. */
+export function upcoming(run: RunState): RoomRequest[] {
+  const { rooms } = floorOf(run)
+  return choices(run).map((id) => requestFor(run, rooms[id], roomTier(rooms[id], run.floor, run.adjust)))
+    .filter((r) => !roomCache.has(JSON.stringify(r)))
 }
 
 /** The room being played, as generated: title and proven solution included. */

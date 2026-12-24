@@ -59,6 +59,10 @@ export class Draft {
   }
 
   creature(kind: CreatureKind, x: number, y: number, more: Partial<Creature> = {}): Creature {
+    if (kind === 'titan') for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) {
+      if (!this.isFree(x + dx, y + dy)) throw new DoesNotFit('no room for a Titan')
+      this.reserve(x + dx, y + dy)
+    }
     const c: Creature = { ...more, type: 'creature', id: this.id(kind), kind, at: this.claim(x, y) }
     this.entities.push(c)
     return c
@@ -107,7 +111,8 @@ export class Draft {
     const terrain = Array<Terrain>(w * h)
     this.terrain.forEach((t, i) => { terrain[move(i)] = ground(t) })
     const entities = this.entities.map((e): Entity => {
-      if (e.type === 'creature') return { ...e, at: move(e.at), ...(e.dir && { dir: face(e.dir) }) }
+      // A Titan is anchored at its north-west tile, which a flip can turn into another corner.
+      if (e.type === 'creature') return { ...e, at: e.kind === 'titan' && flipY ? move(e.at + w) : move(e.at), ...(e.dir && { dir: face(e.dir) }) }
       if (e.type === 'fixture') return { ...e, at: move(e.at), ...(e.links && { links: e.links.map(link) }), ...(e.turn && { turn: spin(e.turn) }) }
       return { ...e, at: move(e.at) }
     })

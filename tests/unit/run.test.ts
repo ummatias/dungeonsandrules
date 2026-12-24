@@ -1,3 +1,5 @@
+import { keepRoom, upcoming } from '../../src/run/run'
+import { generateRoom } from '../../src/gen/room'
 import { describe, expect, test } from 'vitest'
 import { step } from '../../src/engine/step'
 import type { World } from '../../src/engine/types'
@@ -90,4 +92,13 @@ test('a whole run can be won, floor by floor, using only what each room offers',
   expect(run.phase).toBe('won')
   expect(floors.size).toBe(FLOORS)
   expect(haul(run.inventory)).toBeGreaterThan(0)
+})
+
+test('a room built ahead of time is the one that gets entered', () => {
+  const run = newRun('ahead')
+  const [request] = upcoming(run)
+  const built = generateRoom(request)
+  keepRoom(request, built)
+  expect(upcoming(run)).toEqual([])
+  expect(roomOf(enterRoom(run, 0))).toBe(built)
 })

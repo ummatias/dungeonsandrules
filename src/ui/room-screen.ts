@@ -278,6 +278,7 @@ export class RoomScreen {
       h('div', { class: 'subject' },
         card.entity && icon(spriteOf(card.entity), 2),
         h('div', {}, h('h2', {}, here && !card.entity ? 'You are here' : card.name), h('p', {}, here && !card.entity ? `${card.name}. ${card.text}` : card.text))),
+      ...card.omens.map((o) => h('p', { class: 'cause omen' }, o)),
       ...card.causes.filter((c) => c.rule !== 'R46').map((c) => h('p', { class: `cause ${card.state}` }, h('strong', {}, ruleTitle(c.rule)), c.text)),
       ...card.countered.map((c) => h('p', { class: 'cause protected' }, h('strong', {}, ruleTitle(c.rule)), `${c.cause.text} ${c.text}`)),
       ...card.notes.map((n) => h('p', { class: 'note' }, n)),
