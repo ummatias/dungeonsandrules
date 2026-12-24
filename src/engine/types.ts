@@ -131,7 +131,7 @@ export interface TileInfo {
   readonly deadly: Cause[]
   readonly blocked: Cause[]
   readonly countered: Countered[]
-  lit: boolean
+  readonly lit: boolean
 }
 export interface CreatureInfo {
   readonly active: boolean

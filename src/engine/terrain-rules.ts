@@ -18,8 +18,8 @@ export function terrainRules(room: Room): void {
     if (t === 'spikes') room.hazard(i, 'R55', 'terrain', [i], 'The Spikes are raised.')
     if (t === 'shadow' && wisp) {
       const cause = { rule: 'R17' as const, category: 'terrain' as const, sources: [wisp.creature.id], from: [wisp.creature.at], text: 'The Wisp makes every unlit Shadow deadly.' }
-      if (room.tiles[i].lit) room.tiles[i].countered.push({ cause, rule: 'R29', text: 'Torchlight makes this Shadow safe.', from: litBy(room, i) })
-      else room.tiles[i].deadly.push(cause)
+      if (room.lit[i]) room.tile(i).countered.push({ cause, rule: 'R29', text: 'Torchlight makes this Shadow safe.', from: litBy(room, i) })
+      else room.tile(i).deadly.push(cause)
     }
   })
 }

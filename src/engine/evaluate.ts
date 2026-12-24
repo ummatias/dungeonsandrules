@@ -15,6 +15,10 @@ export const blocksMovement = (t: Terrain): boolean => BLOCKING.has(t)
 export const isOpaque = (t: Terrain): boolean => OPAQUE.has(t)
 export const isSolidFixture = (f: Fixture): boolean => !FLAT_FIXTURES.has(f.kind)
 
+/** Shared by every tile nothing happens to. Most tiles are quiet, and the solver evaluates thousands of rooms. */
+const QUIET: TileInfo = Object.freeze({ deadly: [], blocked: [], countered: [], lit: false })
+const QUIET_LIT: TileInfo = Object.freeze({ ...QUIET, lit: true })
+
 /** A lethal effect made by a creature. It can still be cancelled before it reaches the tile. */
 export interface Effect {
   readonly tile: number
@@ -35,6 +39,7 @@ export interface Role {
 /** Working state for one evaluation. Rules read the core through it and add effects to it. */
 export class Room {
   readonly tiles: TileInfo[]
+  readonly lit: boolean[]
   readonly creatures: Creature[]
   readonly fixtures: Fixture[]
   readonly effects: Effect[] = []
@@ -45,10 +50,17 @@ export class Room {
   roles: Role[] = []
 
   constructor(readonly core: Core) {
-    this.tiles = core.terrain.map(() => ({ deadly: [], blocked: [], countered: [], lit: false }))
+    this.tiles = Array<TileInfo>(core.terrain.length).fill(QUIET)
+    this.lit = Array<boolean>(core.terrain.length).fill(false)
     this.creatures = core.entities.filter((e) => e.type === 'creature')
     this.fixtures = core.entities.filter((e) => e.type === 'fixture')
     for (const c of this.creatures) this.occupant.set(c.at, c)
+  }
+
+  /** The tile's own record, created the first time something happens to it. */
+  tile(i: number): TileInfo {
+    if (this.tiles[i] === QUIET) this.tiles[i] = { deadly: [], blocked: [], countered: [], lit: false }
+    return this.tiles[i]
   }
 
   /** Tiles from `from` in one direction, up to the first tile that stops sight. */
@@ -103,11 +115,11 @@ export class Room {
   }
 
   hazard(tile: number, rule: RuleId, category: HazardCategory, from: number[], text: string, sources: string[] = []): void {
-    this.tiles[tile].deadly.push({ rule, category, sources, from, text })
+    this.tile(tile).deadly.push({ rule, category, sources, from, text })
   }
 
   block(tile: number, rule: RuleId, category: HazardCategory, from: number[], text: string, sources: string[] = []): void {
-    this.tiles[tile].blocked.push({ rule, category, sources, from, text })
+    this.tile(tile).blocked.push({ rule, category, sources, from, text })
   }
 }
 
@@ -135,7 +147,7 @@ function compute(core: Core): Evaluation {
   blockTiles(room)
   terrainRules(room)
   return {
-    tiles: room.tiles,
+    tiles: room.tiles.map((t, i) => (!room.lit[i] ? t : t === QUIET ? QUIET_LIT : { ...t, lit: true })),
     beams: room.beams,
     creatures: new Map(room.creatures.map((c): [string, CreatureInfo] => [c.id, {
       active: room.active(c),
@@ -150,10 +162,10 @@ function compute(core: Core): Evaluation {
 function spreadLight(room: Room): void {
   for (const torch of room.fixtures) {
     if (torch.kind !== 'torch' || !torch.on) continue
-    room.tiles[torch.at].lit = true
+    room.lit[torch.at] = true
     for (const dir of DIRS) {
       const path = room.sight(torch.at, dir)
-      for (const i of path) room.tiles[i].lit = true
+      for (const i of path) room.lit[i] = true
       if (path.length) room.beams.push({ kind: 'light', source: torch.id, path: [torch.at, ...path] })
     }
   }
@@ -223,7 +235,7 @@ function suppress(room: Room): void {
   for (const e of room.effects) {
     if (e.as !== 'wraith' || e.cause.category !== 'aura') continue
     if (mage) e.counter = { rule: 'R07', text: 'The Mage silences every Wraith aura in the room.', from: [mage.creature.at] }
-    else if (room.tiles[e.tile].lit) e.counter = { rule: 'R30', text: 'Torchlight clears the Wraith aura here.', from: litBy(room, e.tile) }
+    else if (room.lit[e.tile]) e.counter = { rule: 'R30', text: 'Torchlight clears the Wraith aura here.', from: litBy(room, e.tile) }
   }
 }
 
@@ -233,8 +245,8 @@ export function litBy(room: Room, tile: number): number[] {
 
 function settle(room: Room): void {
   for (const { tile, cause, counter } of room.effects) {
-    if (counter) room.tiles[tile].countered.push({ cause, ...counter })
-    else room.tiles[tile].deadly.push(cause)
+    if (counter) room.tile(tile).countered.push({ cause, ...counter })
+    else room.tile(tile).deadly.push(cause)
   }
 }
 

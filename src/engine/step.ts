@@ -13,6 +13,30 @@ export const TREASURE: ReadonlySet<ItemKind> = new Set<ItemKind>(['gold', 'gem',
 
 const refuse = (reason: string): StepResult => ({ ok: false, reason })
 
+interface Change {
+  readonly core: Core
+  readonly events: readonly GameEvent[]
+}
+const changes = new WeakMap<Core, Map<string, Change>>()
+
+/**
+ * Runs a change to the room once per starting core. Repeating it returns the same core object, so its
+ * evaluation is reused too. `key` must name everything the change depends on besides the core.
+ */
+function remember(turn: Turn, key: string, change: () => void): void {
+  let known = changes.get(turn.core)
+  if (!known) changes.set(turn.core, (known = new Map()))
+  const hit = known.get(key)
+  if (hit) {
+    turn.core = hit.core
+    turn.events.push(...hit.events)
+    return
+  }
+  const mark = turn.events.length
+  change()
+  known.set(key, { core: turn.core, events: turn.events.slice(mark) })
+}
+
 /** Draft of the turn in progress. The world passed in is never touched. */
 class Turn {
   core: Core
@@ -116,9 +140,11 @@ function interact(turn: Turn, target: number): string | null {
   const fixture = turn.core.entities.find((e): e is Fixture => e.type === 'fixture' && e.at === target)
   if (!fixture || fixture.kind !== 'lever') return 'There is nothing to use there.'
   if (!orth(turn.core, turn.player).includes(target)) return 'Stand next to it first.'
-  turn.events.push({ type: 'activate', at: target })
-  turn.patch({ entities: turn.core.entities.map((e) => (e === fixture ? { ...fixture, on: !fixture.on } : e)) })
-  toggle(turn, fixture.links ?? [])
+  remember(turn, `interact/${target}`, () => {
+    turn.events.push({ type: 'activate', at: target })
+    turn.patch({ entities: turn.core.entities.map((e) => (e === fixture ? { ...fixture, on: !fixture.on } : e)) })
+    toggle(turn, fixture.links ?? [])
+  })
   return null
 }
 
@@ -146,28 +172,32 @@ function useItem(turn: Turn, action: Extract<Action, { type: 'use' }>): string |
       return `The ${name} needs an empty floor tile.`
     }
     turn.give(item, -1)
-    turn.events.push({ type: 'place', kind: item, at: target })
-    turn.patch({ entities: [...entities, { type: 'fixture', id: `placed-${item}-${target}`, kind: item, at: target, on: true }] })
+    remember(turn, `place/${item}/${target}`, () => {
+      turn.events.push({ type: 'place', kind: item, at: target })
+      turn.patch({ entities: [...entities, { type: 'fixture', id: `placed-${item}-${target}`, kind: item, at: target, on: true }] })
+    })
     return null
   }
 
   if (chebyshev(turn.core, turn.player, target) > BALANCE.throwRange) return `That is out of range. The ${name} reaches ${BALANCE.throwRange} tiles.`
   if (turn.core.terrain[target] === 'wall') return `The ${name} cannot target a Wall.`
-  const area = square(turn.core, target, 1)
   turn.give(item, -1)
-  turn.events.push({ type: 'throw', kind: item, at: target, area })
-  if (item === 'molotov') {
-    turn.destroy(turn.core.entities.filter((e) => area.includes(e.at) && !(e.type === 'fixture' && isSolidFixture(e))), 'R34')
-  } else {
-    turn.addTimers('frozen', area.filter((i) => turn.core.terrain[i] === 'lava'), BALANCE.frozenTurns)
-  }
+  remember(turn, `throw/${item}/${target}`, () => {
+    const area = square(turn.core, target, 1)
+    turn.events.push({ type: 'throw', kind: item, at: target, area })
+    if (item === 'molotov') {
+      turn.destroy(turn.core.entities.filter((e) => area.includes(e.at) && !(e.type === 'fixture' && isSolidFixture(e))), 'R34')
+    } else {
+      turn.addTimers('frozen', area.filter((i) => turn.core.terrain[i] === 'lava'), BALANCE.frozenTurns)
+    }
+  })
   return null
 }
 
 function collect(turn: Turn): void {
   const found = turn.core.entities.filter((e) => e.type === 'pickup' && e.at === turn.player)
   if (!found.length) return
-  turn.patch({ entities: turn.core.entities.filter((e) => !found.includes(e)) })
+  remember(turn, `collect/${turn.player}`, () => turn.patch({ entities: turn.core.entities.filter((e) => !found.includes(e)) }))
   for (const e of found) {
     if (e.type !== 'pickup') continue
     turn.give(e.kind, 1)
@@ -179,6 +209,10 @@ function collect(turn: Turn): void {
 function endOfTurn(turn: Turn, before: Core): void {
   if (!turn.core.timers.length) return
   const started = turn.core.timers.filter((t) => !before.timers.includes(t))
+  remember(turn, `end/${started.length}`, () => tickTimers(turn, started))
+}
+
+function tickTimers(turn: Turn, started: readonly Timer[]): void {
   const timers: Timer[] = [...started]
   for (const t of turn.core.timers) {
     if (started.includes(t)) continue
