@@ -244,7 +244,8 @@ export class Board {
       if (t.lit) add('o_lit', i)
       if (t.blocked.some((c) => c.rule === 'R24')) add('o_web', i)
       else if (t.blocked.some((c) => c.category !== 'terrain')) add('o_blocked', i)
-      if (t.deadly.length) add('o_deadly', i)
+      // Ground that is itself the hazard keeps its own look, so a source differs from the tiles it threatens.
+      if (t.deadly.length) add(t.deadly.some((c) => c.category === 'terrain' && c.from[0] === i) ? 'o_deadly_edge' : 'o_deadly', i)
       else if (t.countered.length) add('o_safe', i)
     })
     for (const i of core.gas) add('o_gas', i, DEPTH.low, 17)

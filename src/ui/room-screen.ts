@@ -5,6 +5,7 @@ import { step, TARGETED, TREASURE } from '../engine/step'
 import type { Action, Dir, ItemKind, World } from '../engine/types'
 import type { Board } from '../render/board'
 import { icon, spriteOf } from '../render/frames'
+import { haul } from '../run/run'
 import { fill, h } from './dom'
 import { affectedBy, describeTile, foresee, walkPath, type TileCard } from './inspect'
 import { StuckWatch } from './stuck'
@@ -24,6 +25,7 @@ export interface RoomOptions {
   readonly place: string
   readonly theme: number
   readonly restarted: boolean
+  readonly hint?: string
   readonly onAction: (action: Action, world: World) => void
   readonly onEnd: (world: World) => void
   readonly onRestart: () => void
@@ -47,8 +49,9 @@ export class RoomScreen {
   private readonly card = h('section', { class: 'card', 'aria-live': 'polite', 'aria-label': 'Rule card' })
   private readonly legend = h('section', { class: 'legend', 'aria-label': 'In this room' })
   private readonly satchel = h('div', { class: 'satchel', role: 'group', 'aria-label': 'Satchel' })
+  private readonly side = h('aside', { class: 'side' }, this.card, this.legend)
   private readonly notice = h('div', { class: 'notice', role: 'status' })
-  private readonly haul = h('span', { class: 'haul' })
+  private readonly purse = h('span', { class: 'haul', role: 'img' })
   private readonly stage: HTMLElement
   private readonly onKey = (e: KeyboardEvent): void => this.key(e)
 
@@ -59,18 +62,18 @@ export class RoomScreen {
       class: 'stage', tabindex: '0', role: 'group',
       'aria-label': 'Room board. Arrow keys move. Press Q to inspect tiles.',
       onpointermove: (e: PointerEvent) => { if (e.pointerType === 'mouse') this.hover(e) },
-      onpointerleave: () => this.focus(this.mode.type === 'move' ? this.world.player : this.cursor),
+      onpointerleave: () => { if (!this.busy && this.world.status === 'playing') this.focus(this.mode.type === 'move' ? this.world.player : this.cursor) },
       onclick: (e: PointerEvent) => this.tap(e),
     }, boardHost)
     this.root = h('main', { class: 'room' },
       h('header', { class: 'bar' },
         h('div', {}, h('p', { class: 'place' }, options.place), h('h1', {}, options.title)),
-        this.haul,
+        this.purse,
         h('div', { class: 'tools' },
           h('button', { class: 'quiet', onclick: () => options.onRestart() }, 'Restart room'),
           h('button', { class: 'quiet', onclick: () => options.onLeave() }, 'Menu'))),
       h('div', { class: 'play' }, this.stage, this.notice),
-      h('aside', { class: 'side' }, this.card, this.legend),
+      this.side,
       h('footer', { class: 'controls' }, this.satchel,
         h('div', { class: 'pad', role: 'group', 'aria-label': 'Movement' },
           ...PAD.map(({ dir, label, arrow }) => h('button', { class: `pad-${dir}`, 'aria-label': label, onclick: () => this.steer(dir) }, arrow)))))
@@ -78,7 +81,18 @@ export class RoomScreen {
     board.load(this.world, options.theme)
     this.refresh()
     if (options.restarted) this.say('The room is exactly as you first found it. It gives no reward this time.')
+    else if (options.hint) this.say(options.hint)
     // Carried tools can never make a proven room unwinnable, so the first check waits for the first action.
+  }
+
+  /** Replaces the side panel with a report. The board stays visible, so the player can see what happened. */
+  showReport(report: HTMLElement): void {
+    this.root.classList.add('ended')
+    this.say('')
+    fill(this.side, report)
+    const causes = this.world.death?.causes
+    if (causes) this.board.mark({ focus: this.world.player, sources: [...new Set(causes.flatMap((c) => c.from))].filter((t) => t !== this.world.player) })
+    report.querySelector<HTMLElement>('button')?.focus()
   }
 
   destroy(): void {
@@ -87,7 +101,7 @@ export class RoomScreen {
   }
 
   private key(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
+    if (this.world.status !== 'playing' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
     const onButton = e.target instanceof HTMLElement && e.target.closest('button, a, input') !== null
     const name = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const dir = KEYS[name]
@@ -115,13 +129,14 @@ export class RoomScreen {
   }
 
   private hover(e: PointerEvent): void {
+    if (this.world.status !== 'playing') return
     const tile = this.board.tileFromPointer(e.clientX, e.clientY)
     if (tile >= 0 && tile !== this.cursor && !this.busy) this.focus(tile)
   }
 
   private tap(e: PointerEvent): void {
     const tile = this.board.tileFromPointer(e.clientX, e.clientY)
-    if (tile < 0 || this.busy) return
+    if (tile < 0 || this.busy || this.world.status !== 'playing') return
     if (this.mode.type === 'aim') {
       // A finger has no hover, so its first tap previews and its second confirms.
       if (e.pointerType !== 'mouse' && tile !== this.cursor) this.focus(tile)
@@ -284,8 +299,8 @@ export class RoomScreen {
 
   private renderSatchel(): void {
     const { inventory } = this.world
-    fill(this.haul, icon('i_gold', 1), String((inventory.gold ?? 0) + (inventory.scroll ?? 0) * 2 + (inventory.gem ?? 0) * 5))
-    this.haul.setAttribute('aria-label', 'Haul in this room and before')
+    fill(this.purse, icon('i_gold', 1), String(haul(inventory)))
+    this.purse.setAttribute('aria-label', `Haul: ${haul(inventory)}`)
     const tools = this.tools()
     fill(this.satchel, ...(tools.length ? tools.map((item, n) => h('button', {
       class: 'item', 'aria-pressed': this.mode.type === 'aim' && this.mode.item === item ? 'true' : 'false',

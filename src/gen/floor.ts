@@ -40,7 +40,7 @@ export function generateFloor(seed: string, index: number): Floor {
     for (let lane = 0; lane < width; lane++) {
       const type = layer === 0 ? 'traversal' : layer === widths.length - 1 ? 'boss' : lane === restLane ? 'rest' : pickType(rng, layer, rooms.filter((r) => r.layer === layer).map((r) => r.type))
       const id = starts[layer] + lane
-      rooms.push({ id, layer, lane, type, risk: riskOf(type, rng), reward: rewardOf(type, rng), next: next[id] })
+      rooms.push({ id, layer, lane, type, risk: layer === 0 ? 1 : riskOf(type, rng), reward: rewardOf(type, rng), next: next[id] })
     }
   })
   return { seed, index, rooms, layers: widths.length }

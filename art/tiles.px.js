@@ -157,6 +157,7 @@ sprite("t_plate", T, (c) => {
 const O = { w: 32, h: 15 }
 const rim = (c, col) => { for (let y = 0; y < 14; y++) { c.hline(16 - half(y), y, 2, col); c.hline(14 + half(y), y, 2, col) } }
 sprite("o_deadly", O, (c) => { only(c, (x, y) => { if ((x + y) % 5 < 2) c.px(x, y, "#e2503fb0"); else c.px(x, y, "#5e1a2c70") }); rim(c, "q") })
+sprite("o_deadly_edge", O, (c) => { only(c, (x, y) => { if ((x + y) % 10 < 1) c.px(x, y, "#f79a6bc0") }); rim(c, "q") })
 sprite("o_blocked", O, (c) => { only(c, (x, y) => { const a = (x + 2 * y) % 10, b = (x - 2 * y + 60) % 10; if (a < 1 || b < 1) c.px(x, y, "#a2a5b6c0") }); rim(c, "8") })
 sprite("o_safe", O, (c) => { only(c, (x, y) => { if (x % 6 === 0 && y % 3 === 1) c.px(x, y, "#a5ead0e0"); else c.px(x, y, "#1f6d7040") }); rim(c, "m") })
 sprite("o_lit", O, (c) => { only(c, (x, y) => c.px(x, y, (x + y * 2) % 4 ? "#f3c34a2c" : "#fff0a850")) })

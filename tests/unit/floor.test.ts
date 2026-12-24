@@ -46,6 +46,10 @@ describe('floor graph over 500 seeds', () => {
   })
 })
 
+test('the entrance is always low risk', () => {
+  for (const s of seeds) expect(generateFloor(s, 0).rooms[0].risk).toBe(1)
+})
+
 test('tier rises with depth, risk and adjustment, within limits', () => {
   const f = generateFloor('tier', 0)
   const boss = f.rooms.at(-1)!
