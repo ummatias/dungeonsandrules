@@ -1,0 +1,249 @@
+import { creatureName, fixtureName, terrainName } from './catalog'
+import { CREATURE_RULES, groupRules } from './creature-rules'
+import { DIRS, next, orth } from './grid'
+import { terrainRules } from './terrain-rules'
+import type {
+  Beam, Cause, Core, Creature, CreatureInfo, CreatureKind, Dir, Evaluation, Fixture, HazardCategory, RuleId, Terrain, TileInfo,
+} from './types'
+
+const BLOCKING: ReadonlySet<Terrain> = new Set<Terrain>(['wall', 'door', 'water'])
+const OPAQUE: ReadonlySet<Terrain> = new Set<Terrain>(['wall', 'door'])
+/** Fixtures small enough to step over. */
+const FLAT_FIXTURES: ReadonlySet<string> = new Set(['torch', 'mirror'])
+
+export const blocksMovement = (t: Terrain): boolean => BLOCKING.has(t)
+export const isOpaque = (t: Terrain): boolean => OPAQUE.has(t)
+export const isSolidFixture = (f: Fixture): boolean => !FLAT_FIXTURES.has(f.kind)
+
+/** A lethal effect made by a creature. It can still be cancelled before it reaches the tile. */
+export interface Effect {
+  readonly tile: number
+  readonly emitter: Creature
+  readonly cause: Cause
+  /** The kind whose rule made this effect; differs from the emitter's for a Mimic. */
+  readonly as: CreatureKind
+  counter?: { rule: RuleId; text: string; from: number[] }
+}
+
+/** A creature together with a kind it currently acts as. */
+export interface Role {
+  readonly creature: Creature
+  readonly kind: CreatureKind
+  readonly source: Creature
+}
+
+/** Working state for one evaluation. Rules read the core through it and add effects to it. */
+export class Room {
+  readonly tiles: TileInfo[]
+  readonly creatures: Creature[]
+  readonly fixtures: Fixture[]
+  readonly effects: Effect[] = []
+  readonly beams: Beam[] = []
+  readonly occupant = new Map<number, Creature>()
+  readonly petrified = new Set<string>()
+  readonly notes = new Map<string, { rule: RuleId; text: string; from: number[] }[]>()
+  roles: Role[] = []
+
+  constructor(readonly core: Core) {
+    this.tiles = core.terrain.map(() => ({ deadly: [], blocked: [], countered: [], lit: false }))
+    this.creatures = core.entities.filter((e) => e.type === 'creature')
+    this.fixtures = core.entities.filter((e) => e.type === 'fixture')
+    for (const c of this.creatures) this.occupant.set(c.at, c)
+  }
+
+  /** Tiles from `from` in one direction, up to the first tile that stops sight. */
+  sight(from: number, dir: Dir): number[] {
+    const path: number[] = []
+    for (let i = next(this.core, from, dir); i >= 0 && !isOpaque(this.core.terrain[i]); i = next(this.core, i, dir)) path.push(i)
+    return path
+  }
+
+  neutralized(c: Creature): boolean {
+    return c.neutral === 'full'
+  }
+
+  active(c: Creature): boolean {
+    return !this.petrified.has(c.id) && !this.neutralized(c)
+  }
+
+  /** Passable ground with no creature or solid fixture on it. */
+  isEmptyFloor(i: number): boolean {
+    return !blocksMovement(this.core.terrain[i]) && !this.occupant.has(i)
+      && !this.fixtures.some((f) => f.at === i && isSolidFixture(f))
+  }
+
+  emptyBeside(i: number): number[] {
+    return orth(this.core, i).filter((n) => this.isEmptyFloor(n))
+  }
+
+  note(c: Creature, rule: RuleId, text: string, from: number[]): void {
+    const list = this.notes.get(c.id) ?? []
+    list.push({ rule, text, from })
+    this.notes.set(c.id, list)
+  }
+
+  /** Adds a lethal effect. Effects from a Mimic are reported as R05 and name what it copies. */
+  lethal(role: Role, tile: number, rule: RuleId, category: HazardCategory, text: string, partners: readonly Creature[] = []): void {
+    const copied = role.source !== role.creature
+    const others = partners.filter((p) => p !== role.creature)
+    const involved = copied ? [role.creature, role.source, ...others.filter((p) => p !== role.source)] : [role.creature, ...others]
+    const members = copied ? involved : [...involved].sort((a, b) => this.creatures.indexOf(a) - this.creatures.indexOf(b))
+    this.effects.push({
+      tile,
+      emitter: role.creature,
+      as: role.kind,
+      cause: {
+        rule: copied ? 'R05' : rule,
+        category,
+        sources: members.map((m) => m.id),
+        from: members.map((m) => m.at),
+        text: copied ? `The Mimic acts as the ${creatureName(role.kind)} it sees. ${text}` : text,
+      },
+    })
+  }
+
+  hazard(tile: number, rule: RuleId, category: HazardCategory, from: number[], text: string, sources: string[] = []): void {
+    this.tiles[tile].deadly.push({ rule, category, sources, from, text })
+  }
+
+  block(tile: number, rule: RuleId, category: HazardCategory, from: number[], text: string, sources: string[] = []): void {
+    this.tiles[tile].blocked.push({ rule, category, sources, from, text })
+  }
+}
+
+const cache = new WeakMap<Core, Evaluation>()
+
+/** The state of every tile, derived only from the core. Cached per core object, because cores never change. */
+export function evaluate(core: Core): Evaluation {
+  let result = cache.get(core)
+  if (!result) {
+    result = compute(core)
+    cache.set(core, result)
+  }
+  return result
+}
+
+function compute(core: Core): Evaluation {
+  const room = new Room(core)
+  spreadLight(room)
+  petrify(room)
+  assignRoles(room)
+  for (const role of room.roles) CREATURE_RULES[role.kind]?.(room, role)
+  groupRules(room)
+  suppress(room)
+  settle(room)
+  blockTiles(room)
+  terrainRules(room)
+  return {
+    tiles: room.tiles,
+    beams: room.beams,
+    creatures: new Map(room.creatures.map((c): [string, CreatureInfo] => [c.id, {
+      active: room.active(c),
+      petrified: room.petrified.has(c.id),
+      neutralized: room.neutralized(c),
+      actsAs: room.roles.filter((r) => r.creature === c).map((r) => r.kind),
+      notes: room.notes.get(c.id) ?? [],
+    }])),
+  }
+}
+
+function spreadLight(room: Room): void {
+  for (const torch of room.fixtures) {
+    if (torch.kind !== 'torch' || !torch.on) continue
+    room.tiles[torch.at].lit = true
+    for (const dir of DIRS) {
+      const path = room.sight(torch.at, dir)
+      for (const i of path) room.tiles[i].lit = true
+      if (path.length) room.beams.push({ kind: 'light', source: torch.id, path: [torch.at, ...path] })
+    }
+  }
+}
+
+/** R21 and R22. Reflections settle first, then every remaining gaze lands at the same moment. */
+function petrify(room: Room): void {
+  const gazing = room.creatures.filter((c) => c.kind === 'medusa' && room.active(c))
+  const mirrors = room.fixtures.filter((f) => f.kind === 'mirror')
+  const looking: { medusa: Creature; paths: number[][] }[] = []
+  for (const medusa of gazing) {
+    const paths = DIRS.map((d) => room.sight(medusa.at, d))
+    const mirror = mirrors.find((m) => paths.some((p) => p.includes(m.at)))
+    if (mirror) {
+      room.petrified.add(medusa.id)
+      room.note(medusa, 'R22', 'The Mirror turned her gaze back. She is stone, and her tile is safe.', [mirror.at])
+      room.beams.push({ kind: 'gaze', source: medusa.id, path: [mirror.at, medusa.at] })
+    } else looking.push({ medusa, paths })
+  }
+  const struck = new Map<Creature, Creature>()
+  for (const { medusa, paths } of looking) {
+    for (const path of paths) {
+      if (path.length) room.beams.push({ kind: 'gaze', source: medusa.id, path: [medusa.at, ...path] })
+      for (const i of path) {
+        const victim = room.occupant.get(i)
+        if (victim && !struck.has(victim)) struck.set(victim, medusa)
+      }
+    }
+  }
+  for (const [victim, medusa] of struck) {
+    if (room.petrified.has(victim.id)) continue
+    room.petrified.add(victim.id)
+    room.block(victim.at, 'R21', 'line', [medusa.at], `The ${creatureName(victim.kind)} is stone under Medusa's gaze. It blocks the way and does nothing else.`, [medusa.id])
+    room.note(victim, 'R21', "Turned to stone by Medusa's gaze.", [medusa.at])
+  }
+}
+
+/** R05 and R06. Each active creature acts as itself; a Mimic acts as whatever it sees nearest. */
+function assignRoles(room: Room): void {
+  for (const creature of room.creatures) {
+    if (!room.active(creature)) continue
+    if (creature.kind !== 'mimic') {
+      room.roles.push({ creature, kind: creature.kind, source: creature })
+      continue
+    }
+    const seen = DIRS.flatMap((d) => {
+      const path = room.sight(creature.at, d)
+      const distance = path.findIndex((i) => room.occupant.has(i) && room.occupant.get(i)!.kind !== 'mimic')
+      return distance < 0 ? [] : [{ distance, source: room.occupant.get(path[distance])! }]
+    })
+    const nearest = Math.min(...seen.map((s) => s.distance))
+    const sources = seen.filter((s) => s.distance === nearest).map((s) => s.source)
+    if (!sources.length) room.note(creature, 'R05', 'It sees no creature to copy, so it is harmless.', [])
+    for (const source of sources) {
+      const copies = room.active(source)
+      room.note(creature, 'R05', copies ? `Acting as the ${creatureName(source.kind)} it sees.` : `It sees a ${creatureName(source.kind)} with no effect, so it is harmless.`, [source.at])
+      if (copies && !room.roles.some((r) => r.creature === creature && r.kind === source.kind)) {
+        room.roles.push({ creature, kind: source.kind, source })
+      }
+    }
+  }
+}
+
+/** Cancels creature effects. Every cancelled effect keeps a record of what cancelled it. */
+function suppress(room: Room): void {
+  const mage = room.roles.find((r) => r.kind === 'mage')
+  for (const e of room.effects) {
+    if (e.as !== 'wraith' || e.cause.category !== 'aura') continue
+    if (mage) e.counter = { rule: 'R07', text: 'The Mage silences every Wraith aura in the room.', from: [mage.creature.at] }
+    else if (room.tiles[e.tile].lit) e.counter = { rule: 'R30', text: 'Torchlight clears the Wraith aura here.', from: litBy(room, e.tile) }
+  }
+}
+
+export function litBy(room: Room, tile: number): number[] {
+  return room.beams.filter((b) => b.kind === 'light' && b.path.includes(tile)).slice(0, 1).map((b) => b.path[0])
+}
+
+function settle(room: Room): void {
+  for (const { tile, cause, counter } of room.effects) {
+    if (counter) room.tiles[tile].countered.push({ cause, ...counter })
+    else room.tiles[tile].deadly.push(cause)
+  }
+}
+
+function blockTiles(room: Room): void {
+  room.core.terrain.forEach((t, i) => {
+    if (blocksMovement(t)) room.block(i, t === 'water' ? 'R48' : 'R46', 'terrain', [i], `A ${terrainName(t)} blocks the way.`)
+  })
+  for (const f of room.fixtures) {
+    if (isSolidFixture(f)) room.block(f.at, 'R43', 'terrain', [f.at], `The ${fixtureName(f.kind)} blocks the way. Stand next to it to use it.`, [f.id])
+  }
+}
+

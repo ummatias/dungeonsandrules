@@ -1,7 +1,7 @@
 # Epic: rulesanddungeons
 
 **Created**: 2026-12-23
-**Status**: planning (waiting for epic approval)
+**Status**: building (approved 2026-12-23, auto mode)
 **Owner**: team
 **Source**: `dungensandrules.md` (section numbers below refer to it)
 
@@ -33,7 +33,7 @@ then builds on it.
 
 | # | Feature | Status | Spec | Plan | Depends On | Effort |
 |---|---------|--------|------|------|------------|--------|
-| 1 | Rule engine | todo | — | — | — | L |
+| 1 | Rule engine | done | [spec](../specs/01-rule-engine.md) | [plan](../plans/01-rule-engine.md) | — | L |
 | 2 | Solver, room generator and floor graph | todo | — | — | #1 | L |
 | 3 | Isometric pixel art set | todo | — | — | — | L |
 | 4 | Tactical room screen | todo | — | — | #1, #3 | L |
