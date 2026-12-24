@@ -28,13 +28,13 @@ export function exposure(bearer: Bearer, tile: number, blocked: Cause | null = n
   const warded: Ward[] = []
   let shield = Boolean(inventory.shield) && !bearer.shieldUsed
   for (const cause of all) {
-    if (cause.category === 'poison' && bearer.antidote) warded.push({ cause, item: 'antidote', text: 'The Antidote protects you in this room.' })
-    else if (cause.category === 'electric' && inventory.gloves) warded.push({ cause, item: 'gloves', text: 'Your Insulated Gloves protect you.' })
-    else if (cause.category === 'occupancy' && inventory.mask && inChain(core, tile)) warded.push({ cause, item: 'mask', text: 'Your Mask lets you pass along this chain of identical creatures.' })
-    else if (blocked && same(cause, blocked)) warded.push({ cause, item: 'shield', text: 'Your Mirror Shield has just stopped this.' })
+    if (cause.category === 'poison' && bearer.antidote) warded.push({ cause, item: 'antidote', text: 'O Antídoto protege você nesta página.' })
+    else if (cause.category === 'electric' && inventory.gloves) warded.push({ cause, item: 'gloves', text: 'Suas Luvas Isolantes protegem você.' })
+    else if (cause.category === 'occupancy' && inventory.mask && inChain(core, tile)) warded.push({ cause, item: 'mask', text: 'Sua Máscara deixa você atravessar esta fila de criaturas iguais.' })
+    else if (blocked && same(cause, blocked)) warded.push({ cause, item: 'shield', text: 'Seu Escudo acabou de barrar isto.' })
     else if (shield && (cause.category === 'line' || cause.rule === 'R72')) {
       shield = false
-      warded.push({ cause, item: 'shield', text: 'Your Mirror Shield will stop this once in this room.' })
+      warded.push({ cause, item: 'shield', text: 'Seu Escudo vai barrar isto uma vez nesta página.' })
     } else deadly.push(cause)
   }
   return { deadly, warded }

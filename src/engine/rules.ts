@@ -2,18 +2,18 @@ import type { RuleId } from './types'
 
 /** Short rule names, numbered as in section 5 of the design document. */
 const TITLES: Readonly<Record<string, string>> = {
-  R01: 'Deadly creature', R02: 'Rat swarm', R03: 'Wolf pack', R04: 'Split pack', R05: 'Mimicry', R06: 'Mimic chain',
-  R07: 'Wraith aura and Mage', R08: 'Mage and Scroll', R09: 'Orcs against Dwarves', R10: 'Vampire infection', R11: 'Crushed between Giants',
-  R12: 'Oracle', R13: 'Reaper aura', R14: 'Titan band', R15: 'Chuck', R16: 'Gargoyle', R17: 'Wisp and Shadow', R18: 'Ooze slime',
-  R19: 'Banshee', R20: 'Crystal Golem', R21: "Medusa's gaze", R22: 'Mirror and Medusa', R23: 'Troll regeneration', R24: 'Spider web', R25: 'Snake poison',
-  R26: 'Gold and Thief', R27: 'Gem and Thief', R28: 'Torchlight', R29: 'Torch and Shadow', R30: 'Torch and Wraith', R31: 'Bow', R33: 'Mask',
-  R34: 'Molotov', R35: 'Resonance Bell', R36: 'Prism', R37: 'Hourglass', R38: 'Frost Bomb', R39: 'Mirror Shield', R40: 'Anchor Charm',
-  R41: 'Acid Flask', R42: 'Rune of Exchange', R43: 'Mechanism', R44: 'Scroll and Mage', R45: 'Lava', R46: 'Walls', R47: 'Bridge and Boots',
-  R48: 'Deep Water', R49: 'Electric Floor', R50: 'Conduction', R51: 'Pressure Plate', R52: 'Reflective Floor', R53: 'Poison Gas',
-  R54: 'Fire', R55: 'Spikes', R56: 'Pit and Bridge',
+  R01: 'Criatura mortal', R02: 'Enxame de Ratos', R03: 'Alcateia', R04: 'Alcateia dividida', R05: 'Imitação', R06: 'Cadeia de Mímicos',
+  R07: 'Aura do Espectro e Mago', R08: 'Mago e Papiro', R09: 'Orcs contra Anões', R10: 'Mordida do Vampiro', R11: 'Esmagamento entre Gigantes',
+  R12: 'Oráculo', R13: 'Aura do Ceifador', R14: 'Domínio do Titã', R15: 'Chuck', R16: 'Gárgula', R17: 'Fátuo e Sombra', R18: 'Muco da Gosma',
+  R19: 'Banshee', R20: 'Golem', R21: 'Olhar da Medusa', R22: 'Espelho e Medusa', R23: 'Regeneração do Troll', R24: 'Teia da Aranha', R25: 'Veneno da Cobra',
+  R26: 'Ouro e Ladrão', R27: 'Gema e Ladrão', R28: 'Luz da Tocha', R29: 'Tocha e Sombra', R30: 'Tocha e Espectro', R31: 'Arco', R33: 'Máscara',
+  R34: 'Molotov', R35: 'Sino', R36: 'Prisma', R37: 'Ampulheta', R38: 'Bomba de Gelo', R39: 'Escudo', R40: 'Amuleto da Âncora',
+  R41: 'Frasco de Ácido', R42: 'Runa de Troca', R43: 'Mecanismo', R44: 'Papiro e Mago', R45: 'Lava', R46: 'Paredes', R47: 'Ponte e Botas',
+  R48: 'Água', R49: 'Piso Elétrico', R50: 'Condução', R51: 'Placa de Pressão', R52: 'Piso Refletor', R53: 'Gás venenoso',
+  R54: 'Fogo', R55: 'Espinhos', R56: 'Fosso e Ponte',
   // Creatures whose rules the catalogue describes without giving them a number.
-  R71: 'Mummy curse', R72: "Witch's curse", R73: 'Ogre reach', R74: 'Demon corruption', R75: 'Cyclops gaze', R76: 'Minotaur lanes', R77: 'Zombie horde',
-  R78: 'Swamp',
+  R71: 'Maldição da Múmia', R72: 'Maldição da Bruxa', R73: 'Alcance do Ogro', R74: 'Corrupção do Demônio', R75: 'Olhar do Ciclope', R76: 'Corredores do Minotauro', R77: 'Horda de Zumbis',
+  R78: 'Pântano',
 }
 
 export const ruleTitle = (id: RuleId): string => TITLES[id] ?? id

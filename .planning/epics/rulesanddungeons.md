@@ -49,6 +49,7 @@ then builds on it.
 | 9 | Dense grid redesign (replaces the rooms, map and screens of 2, 4, 5 and 8) | done | [spec](../specs/09-dense-grid.md) | [plan](../plans/09-dense-grid.md) | #1, #6, #7 | L |
 | 10 | Auto-scroll and animated scenes | done | [spec](../specs/10-motion.md) | in the spec | #9 | M |
 | 11 | Sound effects | done | [spec](../specs/11-sound.md) | in the spec | #10 | M |
+| 12 | Portuguese and favicon | done | [spec](../specs/12-portuguese-and-favicon.md) | in the spec | #11 | S |
 
 ---
 

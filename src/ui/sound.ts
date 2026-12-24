@@ -42,6 +42,7 @@ export class Sounds {
   private enabled = true
   private context: AudioContext | null = null
   private buffer: AudioBuffer | null = null
+  private file: Promise<ArrayBuffer> | null = null
   /** Keeps a pile of sounds, such as a crush, from distorting. */
   private limiter: DynamicsCompressorNode | null = null
   private waiting: (() => void)[] = []
@@ -63,6 +64,16 @@ export class Sounds {
     return this.enabled
   }
 
+  /** Fetches the file early, so that the very first press can be heard. */
+  load(): Promise<ArrayBuffer> {
+    if (!this.file) {
+      this.file = this.options.bytes()
+      // Reported by unlock, which is when it starts to matter.
+      this.file.catch(() => undefined)
+    }
+    return this.file
+  }
+
   /** Call on the player's first input, before which browsers allow no audio. */
   unlock(): void {
     if (this.context) return
@@ -79,7 +90,7 @@ export class Sounds {
     this.limiter.attack.value = 0.002
     this.limiter.release.value = 0.12
     this.limiter.connect(context.destination)
-    void this.options.bytes().then((bytes) => context.decodeAudioData(bytes)).then((buffer) => {
+    void this.load().then((bytes) => context.decodeAudioData(bytes)).then((buffer) => {
       this.buffer = buffer
       for (const start of this.waiting.splice(0)) start()
     }).catch((e: unknown) => {
@@ -169,7 +180,7 @@ export const sounds = new Sounds({
 /** A button that shows and changes whether sound is on. */
 export function soundButton(): HTMLElement {
   const button = h('button', { class: 'quiet', onclick: () => sounds.toggle() })
-  const show = (): void => { button.textContent = sounds.on ? 'Sound on' : 'Sound off' }
+  const show = (): void => { button.textContent = sounds.on ? 'Som ligado' : 'Som desligado' }
   show()
   let shown = false
   sounds.watch(() => {

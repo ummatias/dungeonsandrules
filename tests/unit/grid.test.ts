@@ -77,7 +77,7 @@ test('an explanation tells what happened before the first step', () => {
   const { past } = settle(p)
   const reasons = explain(p, past, walk(p, 1).death!.causes)
   expect(reasons.map((r) => r.rule)).toEqual(['R01', 'R10'])
-  expect(reasons[1].text).toContain('Cultist')
+  expect(reasons[1].text).toBe('O Cultista que estava aqui foi mordido e virou Vampiro.')
   expect(reasons[1].from).toContain(2)
 })
 
@@ -94,8 +94,8 @@ test('the same seed always draws the same page', () => {
 
 test('a safe surprise can be explained', () => {
   const why = (p: Page, i: number): string => { const { past, world } = settle(p); return whySafe(p, past, world, i).map((r) => r.text).join(' ') }
-  expect(why(page('start dwarf orc orc'), 1)).toContain('had been destroyed')
-  expect(why(page('start shadow torch wisp'), 1)).toContain('Torchlight')
-  expect(why(page('start medusa mirror moss'), 1)).toContain('Mirror')
+  expect(why(page('start dwarf orc orc'), 1)).toContain('O Anão que estava aqui já tinha sido destruído.')
+  expect(why(page('start shadow torch wisp'), 1)).toContain('luz da Tocha')
+  expect(why(page('start medusa mirror moss'), 1)).toContain('Espelho')
   expect(why(page('start moss moss moss'), 1)).toBe('')
 })

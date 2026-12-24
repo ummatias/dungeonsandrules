@@ -33,11 +33,11 @@ export function suppress(room: Room): void {
 
   for (const e of room.effects) {
     const ownTile = e.cause.category === 'occupancy' || e.cause.category === 'amplify'
-    if (e.emitter.neutral === 'aura' && !ownTile && !resists(e)) cancel(e, e.rule, 'This creature has been calmed. Only its own tile still kills.', [e.emitter.at])
-    if (chuck && !resists(e)) cancel(e, 'R15', 'Chuck is here, so no creature can hurt you.', [chuck.creature.at])
+    if (e.emitter.neutral === 'aura' && !ownTile && !resists(e)) cancel(e, e.rule, 'Esta criatura foi acalmada. Só a própria célula dela ainda mata.', [e.emitter.at])
+    if (chuck && !resists(e)) cancel(e, 'R15', 'Chuck está aqui, então nenhuma criatura pode ferir você.', [chuck.creature.at])
     if (e.as !== 'wraith' || e.cause.category !== 'aura') continue
-    if (mage && !resists(e)) cancel(e, 'R07', 'The Mage silences every Wraith aura in the room.', [mage.creature.at])
-    if (room.lit[e.tile]) cancel(e, 'R30', 'Torchlight clears the Wraith aura here.', litBy(room, e.tile))
+    if (mage && !resists(e)) cancel(e, 'R07', 'O Mago silencia a aura de todos os Espectros da página.', [mage.creature.at])
+    if (room.lit[e.tile]) cancel(e, 'R30', 'A luz da Tocha desfaz a aura do Espectro aqui.', litBy(room, e.tile))
   }
 
   // Every Oracle counts its neighbours before any Oracle calms them, so their order cannot matter.
@@ -45,12 +45,12 @@ export function suppress(room: Room): void {
   const calm = room.roles.filter((r) => r.kind === 'oracle').flatMap(({ creature }) => {
     const near = around(room.core, creature.at)
     const threats = near.filter((i) => room.occupant.has(i) && stillDeadly.has(i)).length
-    room.note(creature, 'R12', `${threats} deadly ${threats === 1 ? 'creature stands' : 'creatures stand'} around it. It calms them all from ${BALANCE.oracleThreshold} on.`, [])
+    room.note(creature, 'R12', `Criaturas mortais ao redor: ${threats}. A partir de ${BALANCE.oracleThreshold}, ele acalma todas.`, [])
     return threats >= BALANCE.oracleThreshold ? [{ creature, near: new Set(near) }] : []
   })
   for (const { creature, near } of calm) {
     for (const e of room.effects) {
-      if (near.has(e.tile) && !resists(e)) cancel(e, 'R12', `At least ${BALANCE.oracleThreshold} deadly creatures surround the Oracle, so creatures around it cannot hurt you.`, [creature.at])
+      if (near.has(e.tile) && !resists(e)) cancel(e, 'R12', `Há pelo menos ${BALANCE.oracleThreshold} criaturas mortais ao redor do Oráculo, então nenhuma criatura pode ferir você aqui.`, [creature.at])
     }
   }
 }

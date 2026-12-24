@@ -11,8 +11,8 @@ describe('movement', () => {
   })
   test('refuses walls and the room edge without changing anything', () => {
     const w = room('#@')
-    expect(refused(w, go('W'))).toMatch(/Wall/)
-    expect(refused(w, go('N'))).toMatch(/edge/)
+    expect(refused(w, go('W'))).toMatch(/Parede/)
+    expect(refused(w, go('N'))).toMatch(/borda/)
   })
   test('reaching the exit wins', () => {
     const r = step(room('@>'), go('E'))
@@ -20,7 +20,7 @@ describe('movement', () => {
     expect(r.ok && r.events.at(-1)).toEqual({ type: 'win' })
   })
   test('no action is accepted after the room has ended', () => {
-    expect(refused(act(room('@>.'), go('E')), go('E'))).toMatch(/over/)
+    expect(refused(act(room('@>.'), go('E')), go('E'))).toMatch(/acabou/)
   })
 })
 
@@ -47,15 +47,15 @@ describe('items', () => {
     expect(after.core.entities).toEqual([])
   })
   test('cannot use what you do not carry', () => {
-    expect(refused(room('.@'), { type: 'use', item: 'molotov', target: 0 })).toMatch(/not carrying/)
+    expect(refused(room('.@'), { type: 'use', item: 'molotov', target: 0 })).toMatch(/não tem/)
   })
   test('refuses targets out of range', () => {
     const w = room('K....@', { inventory: { molotov: 1 } })
-    expect(refused(w, { type: 'use', item: 'molotov', target: 0 })).toMatch(/range/)
+    expect(refused(w, { type: 'use', item: 'molotov', target: 0 })).toMatch(/alcance/)
   })
   test('a Torch goes on an adjacent empty floor and lights its lines', () => {
     const w = room('...@', { inventory: { torch: 1 } })
-    expect(refused(w, { type: 'use', item: 'torch', target: 0 })).toMatch(/next to you/)
+    expect(refused(w, { type: 'use', item: 'torch', target: 0 })).toMatch(/ao seu lado/)
     const after = act(w, { type: 'use', item: 'torch', target: 2 })
     expect(info(after, 0, 0).lit).toBe(true)
     expect(act(after, go('W')).player).toBe(2)
@@ -81,8 +81,8 @@ describe('R43 levers', () => {
   })
   test('need the player beside them, and block the way', () => {
     const w = room('l.@', { legend: { l: { fixture: 'lever', links: [] } } })
-    expect(refused(w, { type: 'interact', target: 0 })).toMatch(/next to/)
-    expect(refused(act(w, go('W')), go('W'))).toMatch(/Lever/)
+    expect(refused(w, { type: 'interact', target: 0 })).toMatch(/ao lado/)
+    expect(refused(act(w, go('W')), go('W'))).toMatch(/Alavanca/)
   })
 })
 

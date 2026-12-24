@@ -12,7 +12,7 @@ describe('R01 basic occupancy', () => {
   test('the cause names the rule, the source and a sentence', () => {
     const [cause] = info(room('K@'), 0, 0).deadly
     expect(cause).toMatchObject({ rule: 'R01', category: 'occupancy', sources: ['skeleton-1'], from: [0] })
-    expect(cause.text).toContain('Skeleton')
+    expect(cause.text).toContain('O Esqueleto')
   })
 })
 

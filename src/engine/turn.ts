@@ -104,6 +104,6 @@ export function toggle(turn: Turn, links: readonly Link[]): void {
 
 /** Why the player cannot stand on a tile, or null when they can (even if it would kill them). */
 export function obstacle(core: Core, tile: number): string | null {
-  if (tile < 0) return 'That is the edge of the room.'
+  if (tile < 0) return 'Ali é a borda da página.'
   return evaluate(core).tiles[tile].blocked[0]?.text ?? null
 }

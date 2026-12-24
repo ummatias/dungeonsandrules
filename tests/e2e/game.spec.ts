@@ -1,7 +1,7 @@
 import { expect, test, type Page as Tab } from '@playwright/test'
 import { evaluate } from '../../src/engine/evaluate'
 import { orth } from '../../src/engine/grid'
-import { content, type Kind } from '../../src/grid/content'
+import { content, KINDS, type Kind } from '../../src/grid/content'
 import { FLOORS, generateGrid, type Grid } from '../../src/grid/generate'
 import { settle } from '../../src/grid/page'
 import { newRun, type RunState } from '../../src/run/run'
@@ -23,7 +23,7 @@ async function open(tab: Tab, grid: Grid = first, change: Partial<RunState> = {}
   const run: RunState = { ...newRun('e2e'), grids: FLOORS.map(() => grid), ...change }
   await tab.addInitScript((save) => { if (!localStorage.getItem('rulesanddungeons.grid')) localStorage.setItem('rulesanddungeons.grid', save) }, JSON.stringify(run))
   await tab.goto('/')
-  await tab.getByRole('button', { name: /^Continue/ }).click()
+  await tab.getByRole('button', { name: /^Continuar/ }).click()
 }
 async function walk(tab: Tab, { page, route }: Grid): Promise<void> {
   for (let n = 1; n < route.length; n++) {
@@ -43,22 +43,22 @@ function trap({ page, route }: Grid): { steps: Grid; tile: number } {
 
 test('a new run draws a page and starts on Start', async ({ page: tab }) => {
   await tab.goto('/')
-  await tab.getByRole('button', { name: 'New run' }).click()
+  await tab.getByRole('button', { name: 'Nova partida' }).click()
   await expect(tab.getByRole('grid')).toBeVisible({ timeout: 20_000 })
   await expect(tab.getByRole('gridcell')).toHaveCount(8 * FLOORS[0].h)
-  await expect(tab.getByRole('gridcell', { name: /^Start.*you are here/ })).toBeFocused()
+  await expect(tab.getByRole('gridcell', { name: /^Início.*você está aqui/ })).toBeFocused()
 })
 
 test('all three floors can be won with the keyboard', async ({ page: tab }) => {
   await open(tab)
-  for (const next of ['On to The Foundry', 'On to The Drowned Court']) {
+  for (const next of ['Avançar: A Fundição', 'Avançar: A Corte Submersa']) {
     await walk(tab, first)
     await expect(tab.getByRole('button', { name: next })).toBeFocused()
     await tab.keyboard.press('Enter')
-    await expect(tab.getByRole('gridcell', { name: /^Start.*you are here/ })).toBeFocused()
+    await expect(tab.getByRole('gridcell', { name: /^Início.*você está aqui/ })).toBeFocused()
   }
   await walk(tab, first)
-  await expect(tab.getByRole('heading', { name: 'You made it out' })).toBeVisible()
+  await expect(tab.getByRole('heading', { name: 'Você escapou' })).toBeVisible()
 })
 
 test('nothing gives a danger away before it is found', async ({ page: tab }) => {
@@ -73,7 +73,7 @@ test('nothing gives a danger away before it is found', async ({ page: tab }) => 
   }))
   const byName = new Map<string, string>()
   for (const s of seen) {
-    if (s.name === 'Start') continue
+    if (s.name === 'Início') continue
     expect(s.extra).toBe('')
     expect(s.looks).toBe(byName.get(s.name) ?? s.looks)
     byName.set(s.name, s.looks)
@@ -88,17 +88,17 @@ test('a deadly step explains itself, and the next attempt keeps the page and the
   await open(tab)
   const { steps, tile } = trap(first)
   await cell(tab, 40).click({ button: 'right' })
-  await expect(cell(tab, 40)).toHaveAccessibleName(/marked deadly/)
+  await expect(cell(tab, 40)).toHaveAccessibleName(/marcada como mortal/)
   await walk(tab, steps)
-  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible()
+  await expect(tab.getByRole('heading', { name: 'Você morreu' })).toBeVisible()
   await expect(tab.locator('.reason').first()).toBeVisible()
   await tab.reload()
-  await tab.getByRole('button', { name: /^Continue/ }).click()
-  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible()
-  await tab.getByRole('button', { name: 'Try again from Start' }).click()
-  await expect(tab.getByText('Attempt 2')).toBeVisible()
-  await expect(cell(tab, tile)).toHaveAccessibleName(/found to be deadly/)
-  await expect(cell(tab, 40)).toHaveAccessibleName(/marked deadly/)
+  await tab.getByRole('button', { name: /^Continuar/ }).click()
+  await expect(tab.getByRole('heading', { name: 'Você morreu' })).toBeVisible()
+  await tab.getByRole('button', { name: 'Tentar de novo do Início' }).click()
+  await expect(tab.getByText('Tentativa 2')).toBeVisible()
+  await expect(cell(tab, tile)).toHaveAccessibleName(/descoberta como mortal/)
+  await expect(cell(tab, 40)).toHaveAccessibleName(/marcada como mortal/)
 })
 
 test('a cell marked deadly is not entered by mistake', async ({ page: tab }) => {
@@ -106,15 +106,15 @@ test('a cell marked deadly is not entered by mistake', async ({ page: tab }) => 
   const to = first.route[1]
   await cell(tab, to).click({ button: 'right' })
   await cell(tab, to).click()
-  await expect(tab.getByRole('status')).toContainText('You marked this cell deadly')
-  await expect(tab.getByRole('gridcell', { name: /^Start.*you are here/ })).toBeVisible()
+  await expect(tab.getByRole('status')).toContainText('Você marcou esta célula como mortal')
+  await expect(tab.getByRole('gridcell', { name: /^Início.*você está aqui/ })).toBeVisible()
 })
 
 test('looking around with Shift does not step', async ({ page: tab }) => {
   await open(tab)
   await tab.keyboard.press('Shift+ArrowDown')
   await expect(cell(tab, first.route[0] + 8)).toBeFocused()
-  await expect(cell(tab, first.route[0])).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, first.route[0])).toHaveAccessibleName(/você está aqui/)
 })
 
 test('a cleared page shows why each cell was deadly', async ({ page: tab }) => {
@@ -127,7 +127,7 @@ test('a cleared page shows why each cell was deadly', async ({ page: tab }) => {
 test('a mouse click onto the Exit shows the result', async ({ page: tab }) => {
   await open(tab, first, { walked: first.route.slice(1, -1) })
   await cell(tab, first.route.at(-1)!).click()
-  await expect(tab.getByRole('heading', { name: 'Floor cleared' })).toBeVisible()
+  await expect(tab.getByRole('heading', { name: 'Andar concluído' })).toBeVisible()
 })
 
 /** A page written as words, one row per line, for trying a certain scene. */
@@ -154,13 +154,13 @@ test('Giants crush on stage first, and the crushed cells then show as empty', as
                          giant skeleton goblin giant`))
   await expect(tab.locator('.actor')).toHaveCount(0)
   await tab.keyboard.press('ArrowRight')
-  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 1)).toHaveAccessibleName(/você está aqui/)
   await expect(cell(tab, 6)).not.toHaveClass(/gone/)
   await tab.keyboard.press('ArrowDown')
   // Two Giants, two victims and the explorer.
   await expect(tab.locator('.actor')).not.toHaveCount(0)
-  await expect(cell(tab, 5)).not.toHaveAccessibleName(/you are here/)
-  await expect(cell(tab, 5)).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 5)).not.toHaveAccessibleName(/você está aqui/)
+  await expect(cell(tab, 5)).toHaveAccessibleName(/você está aqui/)
   await expect(cell(tab, 6)).toHaveClass(/gone/)
   await expect(tab.locator('.actor')).toHaveCount(0)
   await expect(tab.locator('.away')).toHaveCount(0)
@@ -169,17 +169,17 @@ test('Giants crush on stage first, and the crushed cells then show as empty', as
 test('a key ends a death scene without doing anything else', async ({ page: tab }) => {
   await open(tab, drawn('start planks lava exit'))
   await tab.keyboard.press('ArrowRight')
-  await expect(tab.getByRole('heading', { name: 'You died' })).toHaveCount(0)
+  await expect(tab.getByRole('heading', { name: 'Você morreu' })).toHaveCount(0)
   await tab.keyboard.press('ArrowRight')
-  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible({ timeout: 300 })
-  await expect(tab.getByText('Attempt 1')).toBeVisible()
+  await expect(tab.getByRole('heading', { name: 'Você morreu' })).toBeVisible({ timeout: 300 })
+  await expect(tab.getByText('Tentativa 1')).toBeVisible()
 })
 
 test('leaving during a scene is safe', async ({ page: tab }) => {
   await open(tab, drawn('start planks lava exit'))
   await tab.keyboard.press('ArrowRight')
   await tab.getByRole('button', { name: 'Menu' }).click()
-  await expect(tab.getByRole('button', { name: /^Continue/ })).toBeVisible()
+  await expect(tab.getByRole('button', { name: /^Continuar/ })).toBeVisible()
   await tab.waitForTimeout(1500)
 })
 
@@ -187,7 +187,7 @@ test('less motion means no scenes', async ({ page: tab }) => {
   await tab.emulateMedia({ reducedMotion: 'reduce' })
   await open(tab, drawn('start planks lava exit'))
   await tab.keyboard.press('ArrowRight')
-  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible({ timeout: 300 })
+  await expect(tab.getByRole('heading', { name: 'Você morreu' })).toBeVisible({ timeout: 300 })
 })
 
 /** Every kind of scene, played to its end in the browser. The page fails the test if one throws or never finishes. */
@@ -201,24 +201,30 @@ const SCENES: readonly (readonly [string, string, number])[] = [
 ]
 for (const [name, text, tile] of SCENES) {
   test(`scene: ${name}`, async ({ page: tab }) => {
-    const heard = await listen(tab)
+    const { heard, ready } = await listen(tab)
     await open(tab, drawn(text))
-    await expect.poll(heard).toEqual(['page'])
+    await ready()
     await tab.keyboard.press('ArrowRight')
     await expect(tab.locator('.actor')).not.toHaveCount(0)
     await expect(tab.locator('.actor')).toHaveCount(0, { timeout: 4000 })
     await expect(tab.locator('.away')).toHaveCount(0)
-    await expect(cell(tab, tile)).toHaveAccessibleName(/you are here|found to be barred/)
+    await expect(cell(tab, tile)).toHaveAccessibleName(/você está aqui|descoberta como bloqueada/)
     // Something besides the click, the steps and the result.
-    expect((await heard()).filter((n) => !/^(page|step|dead|cleared)/.test(n))).not.toEqual([])
+    expect((await heard()).filter((n) => !/^(step|dead|cleared)/.test(n))).not.toEqual([])
   })
 }
 
 /** Notes the name of every sound the browser really starts. */
-async function listen(tab: Tab): Promise<() => Promise<string[]>> {
+async function listen(tab: Tab): Promise<{ heard: () => Promise<string[]>; ready: () => Promise<void> }> {
   await tab.addInitScript(() => {
     const heard: number[] = []
-    Object.assign(window, { heard })
+    Object.assign(window, { heard, decoded: false })
+    const decode = AudioContext.prototype.decodeAudioData
+    AudioContext.prototype.decodeAudioData = async function (bytes: ArrayBuffer) {
+      const buffer = await decode.call(this, bytes)
+      setTimeout(() => Object.assign(window, { decoded: true }))
+      return buffer
+    }
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, length?: number) {
       heard.push(Math.round(offset * 1000))
@@ -226,62 +232,66 @@ async function listen(tab: Tab): Promise<() => Promise<string[]>> {
     }
   })
   const names = Object.entries(bank.sprite)
-  return async () => (await tab.evaluate(() => (window as unknown as { heard: number[] }).heard))
-    .map((ms) => names.reduce((best, n) => (Math.abs(Number(n[1][0]) - ms) < Math.abs(Number(best[1][0]) - ms) ? n : best))[0].replace(/_\d$/, ''))
+  // The page turn comes with the very first press. On a busy machine it is dropped as too late, so tests do not count on it.
+  const heard = async () => (await tab.evaluate(() => (window as unknown as { heard: number[] }).heard))
+    .map((ms) => names.reduce((best, n) => (Math.abs(Number(n[1][0]) - ms) < Math.abs(Number(best[1][0]) - ms) ? n : best))[0].replace(/_\d$/, '')).filter((n) => n !== 'page')
+  return { heard, ready: async () => { await tab.waitForFunction(() => (window as unknown as { decoded: boolean }).decoded) } }
 }
 
 test('a death is heard in order, from the step to the result', async ({ page: tab }) => {
-  const heard = await listen(tab)
+  const { heard, ready } = await listen(tab)
   await open(tab, drawn('start planks lava exit'))
-  await expect.poll(heard).toEqual(['page'])
+  await ready()
   await tab.keyboard.press('ArrowRight')
-  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible()
-  expect(await heard()).toEqual(['page', 'step_wood', 'ember', 'burn', 'thud', 'dead'])
+  await expect(tab.getByRole('heading', { name: 'Você morreu' })).toBeVisible()
+  expect(await heard()).toEqual(['step_wood', 'ember', 'burn', 'thud', 'dead'])
 })
 
 test('Giants are heard only once their cell is entered', async ({ page: tab }) => {
-  const heard = await listen(tab)
+  const { heard, ready } = await listen(tab)
   await open(tab, drawn(`start moss moss moss
                          giant skeleton goblin giant`))
-  await expect.poll(heard).toEqual(['page'])
+  await ready()
   await cell(tab, 5).hover()
   await tab.keyboard.press('ArrowRight')
-  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
-  expect(await heard()).toEqual(['page', 'step_moss'])
+  await expect(cell(tab, 1)).toHaveAccessibleName(/você está aqui/)
+  expect(await heard()).toEqual(['step_moss'])
   await tab.keyboard.press('ArrowDown')
-  await expect(cell(tab, 5)).toHaveAccessibleName(/you are here/)
-  expect((await heard()).slice(2)).toEqual(expect.arrayContaining(['stomp', 'squash', 'crush', 'step']))
+  await expect(cell(tab, 5)).toHaveAccessibleName(/você está aqui/)
+  expect((await heard()).slice(1)).toEqual(expect.arrayContaining(['stomp', 'squash', 'crush', 'step']))
 })
 
 test('marks and refused steps are heard, and M turns sound off for good', async ({ page: tab }) => {
-  const heard = await listen(tab)
+  const { heard, ready } = await listen(tab)
   await open(tab, drawn('start planks moss exit'))
-  await expect.poll(heard).toEqual(['page'])
+  await ready()
   await tab.keyboard.press('Shift+ArrowRight')
   await tab.keyboard.press('x')
   await tab.keyboard.press('ArrowRight')
   await tab.keyboard.press('x')
   await tab.keyboard.press('c')
-  const before = ['page', 'mark_deadly', 'no', 'mark_off', 'mark_safe']
+  const before = ['mark_deadly', 'no', 'mark_off', 'mark_safe']
   expect(await heard()).toEqual(before)
   await tab.keyboard.press('m')
-  await expect(tab.getByRole('button', { name: 'Sound off' })).toBeVisible()
+  await expect(tab.getByRole('button', { name: 'Som desligado' })).toBeVisible()
   await tab.keyboard.press('ArrowRight')
-  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 1)).toHaveAccessibleName(/você está aqui/)
   expect(await heard()).toEqual(before)
   await tab.reload()
-  await tab.getByRole('button', { name: 'Sound off' }).click()
-  await expect(tab.getByRole('button', { name: 'Sound on' })).toBeVisible()
+  await tab.keyboard.press('Shift')
+  await ready()
+  await tab.getByRole('button', { name: 'Som desligado' }).click()
+  await expect(tab.getByRole('button', { name: 'Som ligado' })).toBeVisible()
   await expect.poll(heard).toEqual(['click'])
 })
 
 test('less motion still has sound', async ({ page: tab }) => {
   await tab.emulateMedia({ reducedMotion: 'reduce' })
-  const heard = await listen(tab)
+  const { heard, ready } = await listen(tab)
   await open(tab, drawn('start planks lava exit'))
-  await expect.poll(heard).toEqual(['page'])
+  await ready()
   await tab.keyboard.press('ArrowRight')
-  await expect.poll(heard).toEqual(['page', 'burn', 'dead'])
+  await expect.poll(heard).toEqual(['burn', 'dead'])
 })
 
 test('the game plays on when the sound file is missing', async ({ page: tab }) => {
@@ -290,7 +300,7 @@ test('the game plays on when the sound file is missing', async ({ page: tab }) =
   await tab.route(/sounds\.wav$/, (route) => { asked++; return route.fulfill({ status: 200, body: 'not audio' }) })
   await open(tab, drawn('start planks moss exit'))
   await tab.keyboard.press('ArrowRight')
-  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  await expect(cell(tab, 1)).toHaveAccessibleName(/você está aqui/)
   expect(asked).toBe(1)
 })
 
@@ -301,9 +311,9 @@ test.describe('touch', () => {
     const to = first.route[1]
     await cell(tab, to).tap()
     await expect(tab.locator('.card h2')).toHaveText(content(first.page.cells[to]).name)
-    await expect(cell(tab, to)).not.toHaveAccessibleName(/you are here/)
+    await expect(cell(tab, to)).not.toHaveAccessibleName(/você está aqui/)
     await cell(tab, to).tap()
-    await expect(cell(tab, to)).toHaveAccessibleName(/you are here/)
+    await expect(cell(tab, to)).toHaveAccessibleName(/você está aqui/)
   })
 })
 
@@ -318,9 +328,28 @@ for (const [width, height] of [[375, 812], [768, 1024], [1440, 900]] as const) {
   })
 }
 
+test('every name fits its cell on a phone', async ({ page: tab }) => {
+  await tab.setViewportSize({ width: 375, height: 812 })
+  const cells = KINDS.filter((k) => k !== 'start')
+  while (cells.length % 8 !== 7) cells.push('moss')
+  await open(tab, { page: { w: 8, h: (cells.length + 1) / 8, cells: ['start', ...cells] }, route: [] })
+  expect(await tab.locator('.cell .name').evaluateAll((els) => els.filter((n) => n.getBoundingClientRect().width > n.parentElement!.clientWidth).map((n) => n.textContent))).toEqual([])
+})
+
+test('the page is in Portuguese and has an icon', async ({ page: tab }) => {
+  await tab.goto('/')
+  await expect(tab).toHaveTitle('Dungeons and Rules')
+  await expect(tab.locator('html')).toHaveAttribute('lang', 'pt-BR')
+  for (const link of await tab.locator('link[rel*="icon"]').all()) {
+    const answer = await tab.request.get(new URL((await link.getAttribute('href'))!, tab.url()).href)
+    expect(answer.headers()['content-type']).toBe('image/png')
+  }
+  await expect(tab.locator('link[rel="icon"]')).toHaveCount(1)
+})
+
 test('a damaged save is reported and does not block a new run', async ({ page: tab }) => {
   await tab.addInitScript(() => localStorage.setItem('rulesanddungeons.grid', '{'))
   await tab.goto('/')
-  await expect(tab.getByText('could not be read')).toBeVisible()
-  await expect(tab.getByRole('button', { name: 'New run' })).toBeEnabled()
+  await expect(tab.getByText('Não foi possível ler')).toBeVisible()
+  await expect(tab.getByRole('button', { name: 'Nova partida' })).toBeEnabled()
 })

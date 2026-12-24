@@ -20,6 +20,8 @@ const KEYS: Readonly<Record<string, Dir>> = {
 }
 /** How far down the visible page the explorer is kept. */
 const VIEW_LINE = 0.4
+const MARKED: Readonly<Record<Mark, string>> = { safe: 'marcada como segura', deadly: 'marcada como mortal' }
+const FOUND = { deadly: 'descoberta como mortal', barred: 'descoberta como bloqueada' } as const
 const ZOOM_KEY = 'rulesanddungeons.zoom'
 
 interface Options {
@@ -41,7 +43,7 @@ export class GridScreen {
   private readonly desk: HTMLElement
   /** Cells whose scene has played, so a retry over known ground stays quick. */
   private readonly watched = new Set<number>()
-  private readonly card = h('section', { class: 'card', 'aria-label': 'Selected cell' })
+  private readonly card = h('section', { class: 'card', 'aria-label': 'Célula selecionada' })
   private readonly status = h('p', { class: 'status', role: 'status' })
   private readonly stats = h('p', { class: 'stats' })
   /** The cell the keyboard is on. */
@@ -75,12 +77,12 @@ export class GridScreen {
     this.desk = h('div', { class: 'desk' }, sheet)
     this.root = h('main', { class: 'floor' },
       h('header', { class: 'bar' },
-        h('div', {}, h('p', { class: 'place' }, `Floor ${this.run.floor + 1} of 3`), h('h1', {}, FLOOR_NAMES[this.run.floor])),
+        h('div', {}, h('p', { class: 'place' }, `Andar ${this.run.floor + 1} de 3`), h('h1', {}, FLOOR_NAMES[this.run.floor])),
         this.stats,
         h('div', { class: 'tools' },
           h('button', { class: 'quiet zoom', onclick: () => this.zoom() }, 'Zoom'),
           soundButton(),
-          h('button', { class: 'quiet', onclick: () => this.again() }, 'Start over'),
+          h('button', { class: 'quiet', onclick: () => this.again() }, 'Recomeçar'),
           h('button', { class: 'quiet', onclick: () => { this.stage.clear(); sounds.play('page'); options.onTitle() } }, 'Menu'))),
       this.desk,
       h('aside', { class: 'side' }, this.status, this.card, this.rules()))
@@ -187,7 +189,7 @@ export class GridScreen {
     if (tile === worldOf(this.run).player) return
     if (this.run.marks[tile] === 'deadly' && orth(this.page, worldOf(this.run).player).includes(tile)) {
       this.select(tile)
-      this.status.textContent = 'You marked this cell deadly. Remove the mark if you want to step on it.'
+      this.status.textContent = 'Você marcou esta célula como mortal. Tire a marca se quiser pisar nela.'
       sounds.play('no')
       return
     }
@@ -224,11 +226,11 @@ export class GridScreen {
     else if (run.phase === 'cleared') sounds.play('cleared')
     if (outcome.type === 'barred') {
       this.bump = { tile, reasons: reasonsFor(run, tile, outcome) }
-      this.status.textContent = `The way into ${content(this.page.cells[tile]).name} is barred.`
+      this.status.textContent = `Caminho bloqueado: ${content(this.page.cells[tile]).name}.`
       this.cursor = tile
     } else {
       this.cursor = worldOf(run).player
-      if (run.phase === 'playing' && outcome.events.some((e) => e.type === 'collect')) this.status.textContent = `${content(this.page.cells[tile]).name}: done.`
+      if (run.phase === 'playing' && outcome.events.some((e) => e.type === 'collect')) this.status.textContent = `Pronto: ${content(this.page.cells[tile]).name}.`
     }
     this.render()
     const ended = this.card.querySelector<HTMLElement>('.primary')
@@ -296,9 +298,9 @@ export class GridScreen {
       for (const [name, on] of Object.entries(flags)) el.classList.toggle(name, on)
       el.tabIndex = i === this.cursor ? 0 : -1
       const notes = [
-        here && 'you are here', run.marks[i] && `marked ${run.marks[i]}`, run.found[i] && `found to be ${run.found[i]}`, walked.has(i) && !here && 'walked', gone.has(i) && !here && 'now empty',
+        here && 'você está aqui', run.marks[i] && MARKED[run.marks[i]], run.found[i] && FOUND[run.found[i]], walked.has(i) && !here && 'percorrida', gone.has(i) && !here && 'agora vazia',
       ].filter(Boolean)
-      el.setAttribute('aria-label', [`${content(kind).name}, row ${yOf(page, i) + 1}, column ${xOf(page, i) + 1}`, ...notes].join(', '))
+      el.setAttribute('aria-label', [`${content(kind).name}, linha ${yOf(page, i) + 1}, coluna ${xOf(page, i) + 1}`, ...notes].join(', '))
       const look = here ? (run.phase === 'dead' ? 'fallen' : 'hero') : 'face'
       if (el.dataset.look !== look) {
         el.dataset.look = look
@@ -309,8 +311,8 @@ export class GridScreen {
     })
     this.line.draw(run.earlier.length ? [page.cells.indexOf('start'), ...run.earlier] : [], [page.cells.indexOf('start'), ...run.walked])
     this.root.classList.toggle('over', over)
-    fill(this.stats, h('span', {}, `Attempt ${run.attempts}`), run.bumps > 0 && h('span', {}, `Wrong turns ${run.bumps}`),
-      h('span', { class: 'purse' }, icon('i_gold'), h('span', { 'aria-label': 'Treasure' }, String(treasure(world)))))
+    fill(this.stats, h('span', {}, `Tentativa ${run.attempts}`), run.bumps > 0 && h('span', {}, `Bloqueios ${run.bumps}`),
+      h('span', { class: 'purse' }, icon('i_gold'), h('span', { 'aria-label': 'Tesouro' }, String(treasure(world)))))
     this.renderCard()
     this.renderAim()
   }
@@ -342,16 +344,16 @@ export class GridScreen {
     const reasons = this.bump?.tile === tile ? this.bump.reasons : over ? this.answer(tile) : []
     fill(this.card,
       h('div', { class: 'subject' }, art(kind), h('div', {},
-        h('h2', {}, content(kind).name), h('p', { class: 'where' }, `Row ${yOf(this.page, tile) + 1}, column ${xOf(this.page, tile) + 1}`))),
+        h('h2', {}, content(kind).name), h('p', { class: 'where' }, `Linha ${yOf(this.page, tile) + 1}, coluna ${xOf(this.page, tile) + 1}`))),
       h('p', {}, content(kind).rule),
       ...reasons.map(reasonBox),
       over && !reasons.length && !wall && this.safeBox(tile),
-      !over && run.found[tile] && !reasons.length && h('p', { class: 'found' }, run.found[tile] === 'deadly' ? 'This cell killed you before.' : 'You found this cell barred.'),
+      !over && run.found[tile] && !reasons.length && h('p', { class: 'found' }, run.found[tile] === 'deadly' ? 'Esta célula já matou você.' : 'Você já encontrou esta célula bloqueada.'),
       !over && !wall && tile !== worldOf(run).player && h('div', { class: 'actions' },
-        near && h('button', { class: 'primary', onclick: () => this.step(tile) }, 'Step here'),
-        h('button', { 'aria-pressed': String(run.marks[tile] === 'safe'), onclick: () => this.mark(tile, 'safe') }, 'Mark safe'),
-        h('button', { 'aria-pressed': String(run.marks[tile] === 'deadly'), onclick: () => this.mark(tile, 'deadly') }, 'Mark deadly')),
-      over && h('div', { class: 'actions' }, h('button', { onclick: () => this.select(worldOf(run).player) }, 'Back to the result')))
+        near && h('button', { class: 'primary', onclick: () => this.step(tile) }, 'Pisar aqui'),
+        h('button', { 'aria-pressed': String(run.marks[tile] === 'safe'), onclick: () => this.mark(tile, 'safe') }, 'Marcar segura'),
+        h('button', { 'aria-pressed': String(run.marks[tile] === 'deadly'), onclick: () => this.mark(tile, 'deadly') }, 'Marcar mortal')),
+      over && h('div', { class: 'actions' }, h('button', { onclick: () => this.select(worldOf(run).player) }, 'Voltar ao resultado')))
   }
 
   /** Why a cell was deadly or barred, for studying a cleared page. */
@@ -365,31 +367,31 @@ export class GridScreen {
   private safeBox(tile: number): HTMLElement {
     const { world, past } = settledOf(this.run)
     const { deadly } = evaluate(world.core).tiles[tile]
-    const why = deadly.length ? ['It was deadly at first. An item you stepped on changed that.'] : whySafe(this.page, past, world, tile).map((r) => r.text)
-    return h('div', { class: 'reason fine' }, h('strong', {}, 'This cell was safe'), ...why.map((t) => h('p', {}, t)))
+    const why = deadly.length ? ['Ela era mortal no começo. Um item em que você pisou mudou isso.'] : whySafe(this.page, past, world, tile).map((r) => r.text)
+    return h('div', { class: 'reason fine' }, h('strong', {}, 'Esta célula era segura'), ...why.map((t) => h('p', {}, t)))
   }
 
   private deathCard(): void {
     const kind = this.page.cells[worldOf(this.run).player]
     fill(this.card,
-      h('h2', { class: 'big' }, 'You died'),
-      h('p', {}, `On ${content(kind).name}, after ${this.run.walked.length} ${this.run.walked.length === 1 ? 'step' : 'steps'}.`),
+      h('h2', { class: 'big' }, 'Você morreu'),
+      h('p', {}, `Célula fatal: ${content(kind).name}. Passos dados: ${this.run.walked.length}.`),
       ...this.reasons().map(reasonBox),
-      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => this.again() }, 'Try again from Start')),
-      h('p', { class: 'where' }, 'The page stays the same, and so do your marks.'))
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => this.again() }, 'Tentar de novo do Início')),
+      h('p', { class: 'where' }, 'A página continua a mesma, e suas marcas também.'))
   }
 
   private clearedCard(): void {
     const { run } = this
     const won = run.phase === 'won'
     fill(this.card,
-      h('h2', { class: 'big' }, won ? 'You made it out' : 'Floor cleared'),
+      h('h2', { class: 'big' }, won ? 'Você escapou' : 'Andar concluído'),
       results(won ? run.results : run.results.slice(-1)),
-      h('p', {}, 'The page now shows its answers. Point at any cell to see why it was safe or deadly.'),
-      h('p', { class: 'where' }, `Seed: ${run.seed}`),
+      h('p', {}, 'A página agora mostra as respostas. Aponte para qualquer célula para ver por que era segura ou mortal.'),
+      h('p', { class: 'where' }, `Código da página: ${run.seed}`),
       h('div', { class: 'actions' }, won
-        ? h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNew() } }, 'Start a new run')
-        : h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNext() } }, `On to ${FLOOR_NAMES[run.floor + 1]}`)))
+        ? h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNew() } }, 'Começar nova partida')
+        : h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNext() } }, `Avançar: ${FLOOR_NAMES[run.floor + 1]}`)))
   }
 
   /** The rules of everything on this page. Choosing one points out its cells. */
@@ -397,9 +399,9 @@ export class GridScreen {
     const count = new Map<Kind, number>()
     for (const k of this.page.cells) count.set(k, (count.get(k) ?? 0) + 1)
     const groups: [string, (k: Kind) => boolean][] = [
-      ['Creatures', (k) => 'creature' in content(k).holds],
-      ['Items', (k) => 'item' in content(k).holds || 'fixture' in content(k).holds],
-      ['Ground', (k) => 'terrain' in content(k).holds],
+      ['Criaturas', (k) => 'creature' in content(k).holds],
+      ['Itens', (k) => 'item' in content(k).holds || 'fixture' in content(k).holds],
+      ['Chão', (k) => 'terrain' in content(k).holds],
     ]
     const buttons: [Kind, HTMLButtonElement][] = []
     const row = (k: Kind): HTMLElement => {
@@ -414,23 +416,23 @@ export class GridScreen {
     }
     const early = ['orc', 'vampire', 'giant'].some((k) => count.has(k as Kind))
     return h('section', { class: 'rules' },
-      h('h2', {}, 'The rules here'),
-      early && h('p', { class: 'early' }, 'Fights, bites and crushing are over before your first step. The page still shows who stood there.'),
+      h('h2', {}, 'As regras daqui'),
+      early && h('p', { class: 'early' }, 'Lutas, mordidas e esmagamentos acontecem antes do seu primeiro passo. A página ainda mostra quem estava lá.'),
       ...groups.flatMap(([title, of]) => {
         const kinds = KINDS.filter((k) => count.has(k) && of(k) && k !== 'start' && k !== 'exit')
         return kinds.length ? [h('h3', {}, title), h('ul', {}, ...kinds.map(row))] : []
       }),
-      h('h3', {}, 'Controls'),
-      h('p', { class: 'keys' }, 'Arrow keys or WASD step. Shift with an arrow looks around without stepping. X marks a cell deadly, C marks it safe, and so does a right click. M turns sound on or off.'))
+      h('h3', {}, 'Controles'),
+      h('p', { class: 'keys' }, 'As setas ou WASD dão um passo. Shift com uma seta olha em volta sem pisar. X marca uma célula como mortal e C como segura; o botão direito do mouse alterna as marcas. M liga ou desliga o som.'))
   }
 }
 
 const reasonBox = (r: Reason): HTMLElement => h('p', { class: 'reason' }, h('strong', {}, ruleTitle(r.rule)), r.text)
 
 function results(list: readonly FloorResult[]): HTMLElement {
-  const head = ['Attempts', 'Wrong turns', 'Steps', 'Treasure']
+  const head = ['Tentativas', 'Bloqueios', 'Passos', 'Tesouro']
   return h('table', {},
-    h('thead', {}, h('tr', {}, list.length > 1 && h('th', { scope: 'col' }, 'Floor'), ...head.map((t) => h('th', { scope: 'col' }, t)))),
+    h('thead', {}, h('tr', {}, list.length > 1 && h('th', { scope: 'col' }, 'Andar'), ...head.map((t) => h('th', { scope: 'col' }, t)))),
     h('tbody', {}, ...list.map((r, i) => h('tr', {}, list.length > 1 && h('th', { scope: 'row' }, String(i + 1)),
       ...[r.attempts, r.bumps, r.steps, r.treasure].map((n) => h('td', {}, String(n)))))))
 }

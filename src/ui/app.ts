@@ -7,10 +7,10 @@ import { GridScreen } from './grid-screen'
 import { titleScreen } from './title-screen'
 
 const MESSAGES = {
-  outdated: 'Your saved run was made with an older version of the game and cannot be continued.',
-  unreadable: 'Your saved run could not be read, so it cannot be continued.',
+  outdated: 'Sua partida salva foi feita em uma versão antiga do jogo e não pode ser continuada.',
+  unreadable: 'Não foi possível ler sua partida salva, então ela não pode ser continuada.',
 } as const
-const FIRST_HINT = 'Read the cells around Start, then take a step. Hover or tap to read a cell.'
+const FIRST_HINT = 'Leia as células em volta do Início e dê um passo. Passe o mouse ou toque em uma célula para ler.'
 
 /** Moves between screens, saves after every change, and has the next page drawn ahead of time. */
 export class App {
@@ -57,13 +57,13 @@ export class App {
   private async floor(): Promise<void> {
     const run = this.run!
     if (!run.grids[run.floor]) {
-      this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'status' }, 'Drawing the page…')))
+      this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'status' }, 'Desenhando a página…')))
       try {
         await this.draw(run, run.floor)
       } catch {
         this.drawer.cancel()
-        this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'alert' }, 'The page could not be drawn.'),
-          h('button', { class: 'primary', onclick: () => void this.floor() }, 'Try again')))
+        this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'alert' }, 'Não foi possível desenhar a página.'),
+          h('button', { class: 'primary', onclick: () => void this.floor() }, 'Tentar de novo')))
         return
       }
       if (this.run?.seed !== run.seed) return
@@ -71,7 +71,7 @@ export class App {
     const first = run.floor === 0 && run.attempts === 1 && !run.walked.length
     const screen = new GridScreen({
       get: () => this.run!, set: (r) => this.update(r),
-      hint: this.saveFailed ? 'Your browser is blocking storage, so this run will be lost if you close the page.' : first ? FIRST_HINT : undefined,
+      hint: this.saveFailed ? 'Seu navegador está bloqueando o armazenamento, então esta partida será perdida se você fechar a aba.' : first ? FIRST_HINT : undefined,
       onNext: () => { this.update(nextFloor(this.run!)); void this.floor() },
       onNew: () => this.start(),
       onTitle: () => this.title(),

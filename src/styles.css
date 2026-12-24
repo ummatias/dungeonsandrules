@@ -150,6 +150,7 @@ input::placeholder { color: var(--bone-dim); }
   .number { font-size: .6875rem; }
   .cell, .small .cell { height: 48px; }
   .cell .name, .small .cell .name { font-size: .75rem; }
+  .cell .name.long, .small .cell .name.long { font-size: .6875rem; letter-spacing: -.25px; }
   .cell::after { min-width: 15px; height: 15px; top: 0; right: 0; font-size: .75rem; }
   .desk { padding: 0 2px 12px; }
   .bar { flex-wrap: wrap; padding: 6px 4px 6px 12px; gap: 0 14px; }

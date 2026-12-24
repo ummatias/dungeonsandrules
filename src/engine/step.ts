@@ -1,4 +1,4 @@
-import { fixtureName } from './catalog'
+import { fixtureNoun } from './catalog'
 import { evaluate } from './evaluate'
 import { next, orth } from './grid'
 import { drawBow, useItem } from './items'
@@ -16,7 +16,7 @@ const refuse = (reason: string): StepResult => ({ ok: false, reason })
 
 /** Plays one action. The same world and action always give the same result, so this also serves as the preview. */
 export function step(world: World, action: Action): StepResult {
-  if (world.status !== 'playing') return refuse('This room is over.')
+  if (world.status !== 'playing') return refuse('Esta tentativa acabou.')
   const turn = new Turn(world)
   const problem = apply(turn, action)
   if (problem) return refuse(problem)
@@ -76,13 +76,13 @@ function apply(turn: Turn, action: Action): string | null {
 
 /** R47. Over exactly one deadly tile, onto a safe one. */
 function jump(turn: Turn, dir: Dir): string | null {
-  if (!turn.inventory.boots) return 'You need the Boots of the Bridge to jump.'
+  if (!turn.inventory.boots) return 'Você precisa das Botas da Ponte para pular.'
   const over = next(turn.core, turn.player, dir)
-  if (over < 0) return 'There is nowhere to land.'
-  if (obstacle(turn.core, over)) return 'You cannot jump over that.'
-  if (!evaluate(turn.core).tiles[over].deadly.length) return 'The Boots only jump over a deadly tile.'
+  if (over < 0) return 'Não há onde cair.'
+  if (obstacle(turn.core, over)) return 'Não dá para pular por cima disso.'
+  if (!evaluate(turn.core).tiles[over].deadly.length) return 'As Botas só pulam por cima de uma célula mortal.'
   const to = next(turn.core, over, dir)
-  if (obstacle(turn.core, to) || exposure({ ...worn(turn), shieldUsed: true }, to).deadly.length) return 'There is no safe tile to land on.'
+  if (obstacle(turn.core, to) || exposure({ ...worn(turn), shieldUsed: true }, to).deadly.length) return 'Não há célula segura onde cair.'
   turn.events.push({ type: 'jump', from: turn.player, to })
   turn.arrive(to)
   return null
@@ -93,10 +93,10 @@ const worn = ({ core, inventory, antidote }: Turn): { core: Core; inventory: Wor
 function interact(turn: Turn, target: number): string | null {
   const fixture = turn.core.entities.find((e): e is Fixture => e.type === 'fixture' && e.at === target)
   if (!fixture || (fixture.kind !== 'lever' && fixture.kind !== 'bell')) {
-    return fixture ? `The ${fixtureName(fixture.kind)} cannot be used by hand.` : 'There is nothing to use there.'
+    return fixture ? `Não dá para usar ${fixtureNoun(fixture.kind).the} com as mãos.` : 'Não há nada para usar ali.'
   }
-  if (!orth(turn.core, turn.player).includes(target)) return 'Stand next to it first.'
-  if (fixture.kind === 'bell' && !fixture.on) return 'The Bell has already rung.'
+  if (!orth(turn.core, turn.player).includes(target)) return 'Primeiro fique ao lado.'
+  if (fixture.kind === 'bell' && !fixture.on) return 'O Sino já tocou.'
   remember(turn, `interact/${target}`, () => {
     turn.events.push({ type: 'activate', at: target })
     turn.patch({ entities: turn.core.entities.map((e) => (e === fixture ? { ...fixture, on: !fixture.on } : e)) })

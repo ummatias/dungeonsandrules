@@ -12,9 +12,9 @@ interface Options {
 }
 
 export function titleScreen({ saved, message, onContinue, onNew }: Options): HTMLElement {
-  const seed = h('input', { id: 'seed', autocomplete: 'off', spellcheck: 'false', maxlength: 24, placeholder: 'Leave empty for a random page' })
+  const seed = h('input', { id: 'seed', autocomplete: 'off', spellcheck: 'false', maxlength: 24, placeholder: 'Deixe vazio para uma página aleatória' })
   const begin = (): void => {
-    if (!saved || confirm('This replaces your saved run. Start a new one?')) {
+    if (!saved || confirm('Isso substitui sua partida salva. Começar uma nova?')) {
       sounds.play('page')
       onNew(seed.value.trim())
     }
@@ -24,18 +24,18 @@ export function titleScreen({ saved, message, onContinue, onNew }: Options): HTM
   return h('main', { class: 'title' },
     h('div', { class: 'intro' },
       h('h1', {}, 'Dungeons and Rules'),
-      h('p', { class: 'lead' }, 'Find the way from Start to Exit. Every cell follows a written rule, and nothing tells you which ones kill. Work it out before you step.'),
+      h('p', { class: 'lead' }, 'Encontre o caminho do Início até a Saída. Cada célula segue uma regra escrita, e nada avisa quais matam. Descubra antes de pisar.'),
       message && h('p', { class: 'message' }, message),
       h('div', { class: 'actions' },
-        saved && h('button', { class: 'primary', onclick: () => { sounds.play('page'); onContinue() } }, `Continue: ${FLOOR_NAMES[saved.floor]}`),
-        h('button', { class: saved ? '' : 'primary', onclick: begin }, 'New run'),
+        saved && h('button', { class: 'primary', onclick: () => { sounds.play('page'); onContinue() } }, `Continuar: ${FLOOR_NAMES[saved.floor]}`),
+        h('button', { class: saved ? '' : 'primary', onclick: begin }, 'Nova partida'),
         soundButton()),
-      h('details', {}, h('summary', {}, 'Play a certain page again'),
-        h('label', { for: 'seed' }, 'Seed'), seed)),
+      h('details', {}, h('summary', {}, 'Jogar de novo uma página específica'),
+        h('label', { for: 'seed' }, 'Código da página'), seed)),
     h('figure', { class: 'sample' },
-      h('div', { class: 'cells', role: 'img', 'aria-label': 'A small solved page. The line leads from Start to Exit.', style: `--cols:${SAMPLE.w}` },
+      h('div', { class: 'cells', role: 'img', 'aria-label': 'Uma pequena página resolvida. A linha vai do Início até a Saída.', style: `--cols:${SAMPLE.w}` },
         ...SAMPLE.cells.map((k) => h('div', { class: `cell k-${k}` }, ...face(k))), line.el),
       h('figcaption', {},
-        h('p', {}, h('strong', {}, 'The Dwarf is safe. '), 'It fought the two Orcs beside it and lost.'),
-        h('p', {}, h('strong', {}, 'The Gold is deadly. '), 'A Thief stands next to it.'))))
+        h('p', {}, h('strong', {}, 'O Anão é seguro. '), 'Ele lutou com os dois Orcs ao lado e perdeu.'),
+        h('p', {}, h('strong', {}, 'O Ouro é mortal. '), 'Há um Ladrão ao lado dele.'))))
 }

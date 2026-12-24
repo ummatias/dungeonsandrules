@@ -9,5 +9,6 @@ import { sounds } from './ui/sound'
 
 new App(document.querySelector<HTMLElement>('#app')!).title()
 
+void sounds.load()
 // Browsers only allow audio after the player has pressed something.
 for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => sounds.unlock(), { capture: true, once: true })

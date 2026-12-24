@@ -9,7 +9,10 @@ const NS = 'http://www.w3.org/2000/svg'
 export const art = (kind: Kind): HTMLElement => h('span', { class: 'art' }, icon(spriteOf(kind)))
 
 /** What a cell shows. Nothing here may depend on whether the cell is dangerous. */
-export const face = (kind: Kind): HTMLElement[] => [art(kind), h('span', { class: 'name' }, content(kind).name)]
+export const face = (kind: Kind): HTMLElement[] => {
+  const { name } = content(kind)
+  return [art(kind), h('span', { class: name.length > 8 ? 'name long' : 'name' }, name)]
+}
 
 /** The pencil line over the page. */
 export function pencil(page: Page): { el: SVGSVGElement; draw(earlier: readonly number[], walked: readonly number[]): void } {

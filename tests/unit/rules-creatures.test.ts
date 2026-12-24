@@ -154,7 +154,7 @@ describe('R14 Titan', () => {
 test('a Mimic copies auras from its own tile', () => {
   const w = room('?..z\n....\n...@')
   expect(rulesAt(w, 0, 1)).toEqual(['R05'])
-  expect(info(w, 0, 1).deadly[0].text).toContain('Ooze')
+  expect(info(w, 0, 1).deadly[0].text).toContain('Gosma')
 })
 
 test('every deadly or blocked tile explains itself', () => {

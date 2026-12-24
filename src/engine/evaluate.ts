@@ -1,4 +1,4 @@
-import { creatureName, fixtureName, terrainName } from './catalog'
+import { creatureNoun, fixtureNoun, terrainNoun } from './catalog'
 import { CREATURE_RULES, groupRules } from './creature-rules'
 import { at, DIRS, next, orth, xOf, yOf } from './grid'
 import { floorTurn, trace } from './rays'
@@ -142,7 +142,7 @@ export class Room {
         category,
         sources: members.map((m) => m.id),
         from: members.map((m) => m.at),
-        text: copied ? `The Mimic acts as the ${creatureName(role.kind)} it sees. ${text}` : text,
+        text: copied ? `O Mímico age como ${creatureNoun(role.kind).the} que ele vê. ${text}` : text,
       },
     })
   }
@@ -178,7 +178,7 @@ function compute(core: Core): Evaluation {
   room.protectedBy = golemProtection(room)
   for (const [id, golem] of room.protectedBy) {
     if (id === golem.id) continue
-    room.note(room.creatures.find((c) => c.id === id)!, 'R20', 'In line with a Crystal Golem, so nothing can neutralize it.', [golem.at])
+    room.note(room.creatures.find((c) => c.id === id)!, 'R20', 'Está alinhado com um Golem, então nada pode neutralizar esta criatura.', [golem.at])
   }
   assignRoles(room)
   for (const role of room.roles) CREATURE_RULES[role.kind]?.(room, role)
@@ -225,7 +225,7 @@ function ringBells(room: Room): void {
         const heard = room.occupant.get(i)
         if (heard && !room.hushed.has(heard.id)) {
           room.hushed.add(heard.id)
-          room.note(heard, 'R35', 'The Resonance Bell holds it still for a moment.', [bell.at])
+          room.note(heard, 'R35', 'O Sino paralisa esta criatura por um momento.', [bell.at])
         }
       }
     }
@@ -242,7 +242,7 @@ function petrify(room: Room): void {
     const mirror = mirrors.find((m) => paths.some((p) => p.includes(m.at)))
     if (mirror) {
       room.petrified.add(medusa.id)
-      room.note(medusa, 'R22', 'The Mirror turned her gaze back. She is stone, and her tile is safe.', [mirror.at])
+      room.note(medusa, 'R22', 'O Espelho devolveu o olhar da Medusa. Ela virou pedra, e a célula dela é segura.', [mirror.at])
       room.beams.push({ kind: 'gaze', source: medusa.id, path: [mirror.at, medusa.at] })
     } else looking.push({ medusa, paths })
   }
@@ -260,9 +260,9 @@ function petrify(room: Room): void {
     if (room.petrified.has(victim.id)) continue
     room.petrified.add(victim.id)
     for (const i of footprint(room.core, victim)) {
-      room.block(i, 'R21', 'line', [medusa.at], `The ${creatureName(victim.kind)} is stone under Medusa's gaze. It blocks the way and does nothing else.`, [medusa.id])
+      room.block(i, 'R21', 'line', [medusa.at], `${creatureNoun(victim.kind).The} virou pedra sob o olhar da Medusa. Bloqueia o caminho e não faz mais nada.`, [medusa.id])
     }
-    room.note(victim, 'R21', "Turned to stone by Medusa's gaze.", [medusa.at])
+    room.note(victim, 'R21', 'Virou pedra sob o olhar da Medusa.', [medusa.at])
   }
 }
 
@@ -281,10 +281,10 @@ function assignRoles(room: Room): void {
     })
     const nearest = Math.min(...seen.map((s) => s.distance))
     const sources = seen.filter((s) => s.distance === nearest).map((s) => s.source)
-    if (!sources.length) room.note(creature, 'R05', 'It sees no creature to copy, so it is harmless.', [])
+    if (!sources.length) room.note(creature, 'R05', 'Não vê nenhuma criatura para imitar, então é inofensivo.', [])
     for (const source of sources) {
       const copies = room.active(source)
-      room.note(creature, 'R05', copies ? `Acting as the ${creatureName(source.kind)} it sees.` : `It sees a ${creatureName(source.kind)} with no effect, so it is harmless.`, [source.at])
+      room.note(creature, 'R05', copies ? `Age como ${creatureNoun(source.kind).the} que ele vê.` : `Imita ${creatureNoun(source.kind).the} que ele vê, que está sem efeito, então é inofensivo.`, [source.at])
       if (copies && !room.roles.some((r) => r.creature === creature && r.kind === source.kind)) {
         room.roles.push({ creature, kind: source.kind, source })
       }
@@ -305,10 +305,10 @@ function settle(room: Room): void {
 
 function blockTiles(room: Room): void {
   room.core.terrain.forEach((t, i) => {
-    if (blocksMovement(t)) room.block(i, t === 'water' ? 'R48' : 'R46', 'terrain', [i], `A ${terrainName(t)} blocks the way.`)
+    if (blocksMovement(t)) room.block(i, t === 'water' ? 'R48' : 'R46', 'terrain', [i], `${terrainNoun(t).The} bloqueia o caminho.`)
   })
   for (const f of room.fixtures) {
-    if (isSolidFixture(f)) room.block(f.at, 'R43', 'terrain', [f.at], `The ${fixtureName(f.kind)} blocks the way. Stand next to it to use it.`, [f.id])
+    if (isSolidFixture(f)) room.block(f.at, 'R43', 'terrain', [f.at], `${fixtureNoun(f.kind).The} bloqueia o caminho. Fique ao lado para usar.`, [f.id])
   }
 }
 

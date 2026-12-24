@@ -1,5 +1,5 @@
 import { BALANCE } from './balance'
-import { creatureName, itemName } from './catalog'
+import { creatureNoun, itemName } from './catalog'
 import { evaluate, footprint, isSolidFixture } from './evaluate'
 import { chebyshev, components, orth, square, xOf, yOf } from './grid'
 import { obstacle, remember, type Turn } from './turn'
@@ -27,7 +27,7 @@ const creatureAt = (core: Core, tile: number): Creature | undefined =>
 const isShielded = (core: Core, c: Creature): boolean => evaluate(core).creatures.get(c.id)!.notes.some((n) => n.rule === 'R20') || c.kind === 'golem'
 
 function outOfRange(turn: Turn, item: ItemKind, target: number, range: number = BALANCE.throwRange): string | null {
-  return chebyshev(turn.core, turn.player, target) > range ? `That is out of range. The ${itemName(item)} reaches ${range} tiles.` : null
+  return chebyshev(turn.core, turn.player, target) > range ? `Fora de alcance. ${itemName(item)}: até ${range} células.` : null
 }
 
 function calm(turn: Turn, creatures: readonly Creature[]): void {
@@ -48,10 +48,10 @@ export function demonsBehind(core: Core, target: number): Creature[] {
 
 const placed: Effect = (turn, target, { item }) => {
   const name = itemName(item)
-  if (!orth(turn.core, turn.player).includes(target)) return `Place the ${name} on a tile next to you.`
+  if (!orth(turn.core, turn.player).includes(target)) return `${name}: escolha uma célula ao seu lado.`
   const { terrain, entities } = turn.core
   if (obstacle(turn.core, target) || terrain[target] === 'exit' || terrain[target] === 'lava' || terrain[target] === 'pit' || entities.some((e) => e.at === target)) {
-    return `The ${name} needs an empty floor tile.`
+    return `${name}: escolha uma célula de chão vazia.`
   }
   turn.events.push({ type: 'place', kind: item, at: target })
   turn.patch({ entities: [...entities, { type: 'fixture', id: `placed-${item}-${target}`, kind: item as 'torch' | 'mirror', at: target, on: true }] })
@@ -62,7 +62,7 @@ const placed: Effect = (turn, target, { item }) => {
 const thrown = (land: (turn: Turn, area: readonly number[]) => void): Effect => (turn, target, { item }) => {
   const far = outOfRange(turn, item, target)
   if (far) return far
-  if (turn.core.terrain[target] === 'wall') return `The ${itemName(item)} cannot target a Wall.`
+  if (turn.core.terrain[target] === 'wall') return `${itemName(item)}: não dá para mirar em uma Parede.`
   const area = square(turn.core, target, 1)
   turn.events.push({ type: 'throw', kind: item, at: target, area })
   land(turn, area)
@@ -97,13 +97,13 @@ const EFFECTS: Partial<Record<ItemKind, Effect>> = {
     if (far) return far
     const victim = creatureAt(turn.core, target)
       ?? turn.core.entities.find((e) => e.type === 'fixture' && e.kind !== 'lever' && e.at === target)
-    if (!victim) return 'The Acid Flask needs a creature or mechanism it can dissolve.'
+    if (!victim) return 'O Frasco de Ácido precisa de uma criatura ou mecanismo que possa dissolver.'
     turn.events.push({ type: 'throw', kind: 'acid', at: target, area: [target] })
     turn.destroy([victim], 'R41')
     return null
   },
   antidote: (turn) => {
-    if (turn.antidote) return 'The Antidote is already protecting you.'
+    if (turn.antidote) return 'O Antídoto já está protegendo você.'
     turn.antidote = true
     turn.events.push({ type: 'use', kind: 'antidote' })
     return null
@@ -112,9 +112,9 @@ const EFFECTS: Partial<Record<ItemKind, Effect>> = {
     const far = outOfRange(turn, 'seal', target)
     if (far) return far
     const reaper = creatureAt(turn.core, target)
-    if (reaper?.kind !== 'reaper') return 'The Reaper Seal only works on a Reaper.'
-    if (reaper.neutral) return 'This Reaper is already calm.'
-    if (isShielded(turn.core, reaper)) return 'A Crystal Golem shields this Reaper.'
+    if (reaper?.kind !== 'reaper') return 'O Selo só funciona em um Ceifador.'
+    if (reaper.neutral) return 'Este Ceifador já está calmo.'
+    if (isShielded(turn.core, reaper)) return 'Um Golem protege este Ceifador.'
     turn.events.push({ type: 'throw', kind: 'seal', at: target, area: [target] })
     calm(turn, [reaper])
     return null
@@ -123,14 +123,14 @@ const EFFECTS: Partial<Record<ItemKind, Effect>> = {
     const far = outOfRange(turn, 'vial', target)
     if (far) return far
     const demons = demonsBehind(turn.core, target)
-    if (!demons.length) return 'The Cleansing Vial needs a Demon or a tile a Demon has corrupted.'
-    if (demons.every((d) => isShielded(turn.core, d))) return 'A Crystal Golem shields this Demon.'
+    if (!demons.length) return 'O Frasco Purificador precisa de um Demônio ou de uma célula corrompida por um.'
+    if (demons.every((d) => isShielded(turn.core, d))) return 'Um Golem protege este Demônio.'
     turn.events.push({ type: 'throw', kind: 'vial', at: target, area: [target] })
     calm(turn, demons)
     return null
   },
   smoke: (turn, target) => {
-    if (chebyshev(turn.core, turn.player, target) > 1) return 'Drop the Smoke Bomb on your own tile or right next to you.'
+    if (chebyshev(turn.core, turn.player, target) > 1) return 'Solte a Bomba de Fumaça na sua célula ou ao seu lado.'
     const area = square(turn.core, target, 1)
     turn.events.push({ type: 'throw', kind: 'smoke', at: target, area })
     turn.addTimers('smoke', area.filter((i) => turn.core.terrain[i] !== 'wall'), BALANCE.smokeTurns)
@@ -142,7 +142,7 @@ const EFFECTS: Partial<Record<ItemKind, Effect>> = {
     // The Shield is not spent on purpose, so a tile it would have to cover does not count as safe.
     const unsafe = target === turn.player || obstacle(turn.core, target) || creatureAt(turn.core, target)
       || exposure({ core: turn.core, inventory: turn.inventory, antidote: turn.antidote, shieldUsed: true }, target).deadly.length
-    if (unsafe) return 'The Displacement Scroll needs a safe, empty tile.'
+    if (unsafe) return 'O Papiro de Deslocamento precisa de uma célula segura e vazia.'
     turn.events.push({ type: 'teleport', from: turn.player, to: target })
     turn.arrive(target)
     return null
@@ -160,10 +160,10 @@ const EFFECTS: Partial<Record<ItemKind, Effect>> = {
   rune: (turn, target, { target2 = -1 }) => {
     const pair = [creatureAt(turn.core, target), creatureAt(turn.core, target2)]
     const [a, b] = pair
-    for (const c of pair) if (c && GREAT.has(c.kind)) return `The ${creatureName(c.kind)} is too great for the Rune of Exchange.`
-    if (!a || !b) return 'The Rune of Exchange needs two creatures.'
-    if (a.kind === b.kind) return 'Choose two different creatures.'
-    if (isShielded(turn.core, a) || isShielded(turn.core, b)) return 'A Crystal Golem shields one of these creatures.'
+    for (const c of pair) if (c && GREAT.has(c.kind)) return `${creatureNoun(c.kind).The} resiste à Runa de Troca.`
+    if (!a || !b) return 'A Runa de Troca precisa de duas criaturas.'
+    if (a.kind === b.kind) return 'Escolha duas criaturas diferentes.'
+    if (isShielded(turn.core, a) || isShielded(turn.core, b)) return 'Um Golem protege uma destas criaturas.'
     turn.events.push({ type: 'swap', a: a.at, b: b.at })
     turn.patch({ entities: turn.core.entities.map((e) => (e === a ? { ...a, at: b.at } : e === b ? { ...b, at: a.at } : e)) })
     return null
@@ -175,12 +175,12 @@ const PERSONAL: ReadonlySet<ItemKind> = new Set<ItemKind>(['displacement', 'anti
 export function useItem(turn: Turn, action: Use): string | null {
   const { item } = action
   const name = itemName(item)
-  if (!turn.inventory[item]) return `You are not carrying a ${name}.`
-  if (WORN.has(item)) return `The ${name} works on its own while you carry it.`
+  if (!turn.inventory[item]) return `Você não tem este item: ${name}.`
+  if (WORN.has(item)) return `${name}: funciona por conta própria enquanto estiver com você.`
   const effect = EFFECTS[item]
-  if (!effect) return `The ${name} cannot be used.`
+  if (!effect) return `${name}: não dá para usar.`
   const target = TARGETED.has(item) ? action.target ?? -1 : turn.player
-  if (target < 0 || target >= turn.core.terrain.length) return `Choose a tile for the ${name}.`
+  if (target < 0 || target >= turn.core.terrain.length) return `${name}: escolha uma célula.`
 
   let problem: string | null = null
   if (PERSONAL.has(item)) problem = effect(turn, target, action)

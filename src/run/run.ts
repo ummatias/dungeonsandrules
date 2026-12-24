@@ -31,7 +31,7 @@ export interface FloorResult {
   readonly treasure: number
 }
 
-export const FLOOR_NAMES = ['The Catacombs', 'The Foundry', 'The Drowned Court'] as const
+export const FLOOR_NAMES = ['As Catacumbas', 'A Fundição', 'A Corte Submersa'] as const
 
 export function newRun(seed: string): RunState {
   return {
@@ -75,7 +75,7 @@ export function worldOf(run: RunState): World {
 }
 
 export function stepTo(run: RunState, tile: number): { readonly run: RunState; readonly outcome: Outcome } {
-  if (run.phase !== 'playing') return { run, outcome: { type: 'refused', reason: 'This attempt is over.' } }
+  if (run.phase !== 'playing') return { run, outcome: { type: 'refused', reason: 'Esta tentativa acabou.' } }
   const outcome = enter(gridOf(run).page, worldOf(run), tile)
   if (outcome.type === 'refused') return { run, outcome }
   if (outcome.type === 'barred') {

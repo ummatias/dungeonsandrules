@@ -19,7 +19,7 @@ const memory = (): Store => {
 test('dying keeps marks and knowledge, and the next attempt starts over', () => {
   const dead = go(mark(start(open), 5, 'deadly'), 1, 5)
   expect(dead.phase).toBe('dead')
-  expect(reasonsFor(dead, 5)[0].text).toContain('Skeleton')
+  expect(reasonsFor(dead, 5)[0].text).toContain('Esqueleto')
   const again = retry(dead)
   expect(again).toMatchObject({ phase: 'playing', walked: [], earlier: [1], attempts: 2, marks: { 5: 'deadly' }, found: { 5: 'deadly' } })
   expect(worldOf(again).inventory.gold).toBeUndefined()

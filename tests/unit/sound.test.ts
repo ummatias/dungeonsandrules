@@ -119,6 +119,15 @@ describe('the player', () => {
     await new Promise((r) => setTimeout(r))
     expect(slow.heard()).toHaveLength(0)
   })
+  test('fetches the file before the first input, once', async () => {
+    let asked = 0
+    const sounds = new Sounds({ storage, bytes: async () => { asked++; return new ArrayBuffer(1) }, context: () => new FakeContext() as unknown as AudioContext })
+    sounds.load()
+    expect(asked).toBe(1)
+    sounds.unlock()
+    await new Promise((r) => setTimeout(r))
+    expect(asked).toBe(1)
+  })
   test('a missing file or a browser without audio does no harm', async () => {
     const { sounds } = await make(() => Promise.reject(new Error('gone')))
     expect(() => sounds.play('click')).not.toThrow()

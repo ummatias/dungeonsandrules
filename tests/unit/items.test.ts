@@ -14,8 +14,8 @@ describe('R41 Acid Flask', () => {
   })
   test('refuses floor, walls, items and levers', () => {
     const w = room('@#$l.', { acid: 1 })
-    for (const t of [1, 2, 3]) expect(refused(w, use('acid', t))).toMatch(/creature or mechanism/)
-    expect(refused(room('@...K', { acid: 1 }), use('acid', 4))).toMatch(/range/)
+    for (const t of [1, 2, 3]) expect(refused(w, use('acid', t))).toMatch(/criatura ou mecanismo/)
+    expect(refused(room('@...K', { acid: 1 }), use('acid', 4))).toMatch(/alcance/)
   })
   test('removes Ooze slime at once', () => {
     expect(picture(act(room('u..@', { acid: 1 }), use('acid', 0)))).toBe('....')
@@ -29,20 +29,20 @@ describe('Antidote', () => {
     const safe = act(w, use('antidote'), go('W'))
     expect(safe.status).toBe('playing')
     expect(act(safe, go('W')).status).toBe('dead')
-    expect(refused(act(room('n.@', { antidote: 2 }), use('antidote')), use('antidote'))).toMatch(/already/)
+    expect(refused(act(room('n.@', { antidote: 2 }), use('antidote')), use('antidote'))).toMatch(/já está/)
   })
 })
 
 describe('Reaper Seal and Cleansing Vial', () => {
   test('the Seal calms the aura but not the tile', () => {
     expect(picture(act(room('R..@', { seal: 1 }), use('seal', 0)))).toBe('X...')
-    expect(refused(room('K..@', { seal: 1 }), use('seal', 0))).toMatch(/Reaper/)
+    expect(refused(room('K..@', { seal: 1 }), use('seal', 0))).toMatch(/Ceifador/)
   })
   test('the Vial works on the Demon or on its corruption', () => {
     expect(picture(act(room('E..@', { vial: 1 }), use('vial', 0)))).toBe('X...')
     expect(picture(act(room('E..@', { vial: 1 }), use('vial', 1)))).toBe('X...')
     expect(picture(act(room('.E..E.@', { vial: 1 }), use('vial', 5)))).toBe('.X..X..')
-    expect(refused(room('E..@', { vial: 1 }), use('vial', 2))).toMatch(/Demon/)
+    expect(refused(room('E..@', { vial: 1 }), use('vial', 2))).toMatch(/Demônio/)
   })
   test('R20 a Golem in line refuses both', () => {
     expect(refused(room('XR..@', { seal: 1 }), use('seal', 1))).toMatch(/Golem/)
@@ -78,7 +78,7 @@ describe('Smoke Bomb', () => {
   })
   test('does not stop auras or light, and only reaches next to you', () => {
     const w = room('t.R..\n.....\n....@', { smoke: 1 })
-    expect(refused(w, use('smoke', 0))).toMatch(/next to you/)
+    expect(refused(w, use('smoke', 0))).toMatch(/ao seu lado/)
     const smoked = act(room('t..@', { smoke: 1 }), use('smoke', 2))
     expect(info(smoked, 3, 0).lit).toBe(true)
   })
@@ -88,9 +88,9 @@ describe('Displacement Scroll', () => {
   test('moves you to a safe empty tile within three', () => {
     const w = room('@#..K.', { displacement: 1 })
     expect(act(w, use('displacement', 2)).player).toBe(2)
-    expect(refused(w, use('displacement', 1))).toMatch(/safe/)
-    expect(refused(w, use('displacement', 5))).toMatch(/range/)
-    expect(refused(room('@.K', { displacement: 1 }), use('displacement', 2))).toMatch(/safe/)
+    expect(refused(w, use('displacement', 1))).toMatch(/segura/)
+    expect(refused(w, use('displacement', 5))).toMatch(/alcance/)
+    expect(refused(room('@.K', { displacement: 1 }), use('displacement', 2))).toMatch(/segura/)
   })
 })
 
@@ -140,13 +140,13 @@ describe('R47 Boots of the Bridge', () => {
   const jump = (dir: 'N' | 'E' | 'S' | 'W'): Action => ({ type: 'jump', dir })
   test('jump exactly one deadly tile and land safely', () => {
     expect(act(room('.P@', { boots: 1 }), jump('W')).player).toBe(0)
-    expect(refused(room('.P@'), jump('W'))).toMatch(/Boots/)
+    expect(refused(room('.P@'), jump('W'))).toMatch(/Botas/)
   })
   test('refuse walls, safe ground and bad landings', () => {
-    expect(refused(room('.#@', { boots: 1 }), jump('W'))).toMatch(/over/)
-    expect(refused(room('..@', { boots: 1 }), jump('W'))).toMatch(/deadly tile/)
-    expect(refused(room('.PP@', { boots: 1 }), jump('W'))).toMatch(/land/)
-    expect(refused(room('P@', { boots: 1 }), jump('W'))).toMatch(/land/)
+    expect(refused(room('.#@', { boots: 1 }), jump('W'))).toMatch(/por cima/)
+    expect(refused(room('..@', { boots: 1 }), jump('W'))).toMatch(/célula mortal/)
+    expect(refused(room('.PP@', { boots: 1 }), jump('W'))).toMatch(/onde cair/)
+    expect(refused(room('P@', { boots: 1 }), jump('W'))).toMatch(/onde cair/)
   })
 })
 
@@ -169,10 +169,10 @@ describe('R42 Rune of Exchange', () => {
     expect(w.inventory.rune).toBe(0)
   })
   test('refuses great, shielded or identical creatures and empty tiles', () => {
-    expect(refused(room('Rg.@', { rune: 1 }), use('rune', 0, 1))).toMatch(/Reaper/)
+    expect(refused(room('Rg.@', { rune: 1 }), use('rune', 0, 1))).toMatch(/Ceifador/)
     expect(refused(room('XKg@', { rune: 1 }), use('rune', 1, 2))).toMatch(/Golem/)
-    expect(refused(room('KK.@', { rune: 1 }), use('rune', 0, 1))).toMatch(/different/)
-    expect(refused(room('K..@', { rune: 1 }), use('rune', 0, 1))).toMatch(/creature/)
+    expect(refused(room('KK.@', { rune: 1 }), use('rune', 0, 1))).toMatch(/diferentes/)
+    expect(refused(room('K..@', { rune: 1 }), use('rune', 0, 1))).toMatch(/criatura/)
   })
 })
 
@@ -180,6 +180,6 @@ test('R31 taking the Bow neutralizes deadly creatures exactly five tiles away, t
   const w = act(room('K..#.B@....K'), go('W'))
   expect(picture(w)).toBe(pic('...B.......X'))
   expect(w.inventory.bow ?? 0).toBe(0)
-  expect(refused(room('@.', { mask: 1 }), use('mask'))).toMatch(/on its own/)
+  expect(refused(room('@.', { mask: 1 }), use('mask'))).toMatch(/por conta própria/)
   expect(tile(w, 5, 0)).toBe(w.player)
 })

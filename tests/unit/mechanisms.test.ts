@@ -20,7 +20,7 @@ describe('R35 and R61 Resonance Bell', () => {
     expect(rulesAt(w, 1, 0)).toEqual([])
     expect(rulesAt(act(w, wait), 1, 0)).toEqual([])
     expect(rulesAt(act(w, wait, wait), 1, 0)).toEqual(['R01'])
-    expect(() => act(w, touch(0))).toThrow(/rung/)
+    expect(() => act(w, touch(0))).toThrow(/tocou/)
   })
   test('walls stop it, terrain ignores it and a Golem resists it', () => {
     expect(rulesAt(act(room('b#K\n@..'), touch(0)), 2, 0)).toEqual(['R01'])
