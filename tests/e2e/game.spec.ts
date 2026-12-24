@@ -5,6 +5,7 @@ import { content, type Kind } from '../../src/grid/content'
 import { FLOORS, generateGrid, type Grid } from '../../src/grid/generate'
 import { settle } from '../../src/grid/page'
 import { newRun, type RunState } from '../../src/run/run'
+import bank from '../../src/assets/sounds.json' with { type: 'json' }
 
 let problems: string[] = []
 test.beforeEach(({ page }) => {
@@ -200,14 +201,98 @@ const SCENES: readonly (readonly [string, string, number])[] = [
 ]
 for (const [name, text, tile] of SCENES) {
   test(`scene: ${name}`, async ({ page: tab }) => {
+    const heard = await listen(tab)
     await open(tab, drawn(text))
+    await expect.poll(heard).toEqual(['page'])
     await tab.keyboard.press('ArrowRight')
     await expect(tab.locator('.actor')).not.toHaveCount(0)
     await expect(tab.locator('.actor')).toHaveCount(0, { timeout: 4000 })
     await expect(tab.locator('.away')).toHaveCount(0)
     await expect(cell(tab, tile)).toHaveAccessibleName(/you are here|found to be barred/)
+    // Something besides the click, the steps and the result.
+    expect((await heard()).filter((n) => !/^(page|step|dead|cleared)/.test(n))).not.toEqual([])
   })
 }
+
+/** Notes the name of every sound the browser really starts. */
+async function listen(tab: Tab): Promise<() => Promise<string[]>> {
+  await tab.addInitScript(() => {
+    const heard: number[] = []
+    Object.assign(window, { heard })
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, length?: number) {
+      heard.push(Math.round(offset * 1000))
+      start.call(this, when, offset, length)
+    }
+  })
+  const names = Object.entries(bank.sprite)
+  return async () => (await tab.evaluate(() => (window as unknown as { heard: number[] }).heard))
+    .map((ms) => names.reduce((best, n) => (Math.abs(Number(n[1][0]) - ms) < Math.abs(Number(best[1][0]) - ms) ? n : best))[0].replace(/_\d$/, ''))
+}
+
+test('a death is heard in order, from the step to the result', async ({ page: tab }) => {
+  const heard = await listen(tab)
+  await open(tab, drawn('start planks lava exit'))
+  await expect.poll(heard).toEqual(['page'])
+  await tab.keyboard.press('ArrowRight')
+  await expect(tab.getByRole('heading', { name: 'You died' })).toBeVisible()
+  expect(await heard()).toEqual(['page', 'step_wood', 'ember', 'burn', 'thud', 'dead'])
+})
+
+test('Giants are heard only once their cell is entered', async ({ page: tab }) => {
+  const heard = await listen(tab)
+  await open(tab, drawn(`start moss moss moss
+                         giant skeleton goblin giant`))
+  await expect.poll(heard).toEqual(['page'])
+  await cell(tab, 5).hover()
+  await tab.keyboard.press('ArrowRight')
+  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  expect(await heard()).toEqual(['page', 'step_moss'])
+  await tab.keyboard.press('ArrowDown')
+  await expect(cell(tab, 5)).toHaveAccessibleName(/you are here/)
+  expect((await heard()).slice(2)).toEqual(expect.arrayContaining(['stomp', 'squash', 'crush', 'step']))
+})
+
+test('marks and refused steps are heard, and M turns sound off for good', async ({ page: tab }) => {
+  const heard = await listen(tab)
+  await open(tab, drawn('start planks moss exit'))
+  await expect.poll(heard).toEqual(['page'])
+  await tab.keyboard.press('Shift+ArrowRight')
+  await tab.keyboard.press('x')
+  await tab.keyboard.press('ArrowRight')
+  await tab.keyboard.press('x')
+  await tab.keyboard.press('c')
+  const before = ['page', 'mark_deadly', 'no', 'mark_off', 'mark_safe']
+  expect(await heard()).toEqual(before)
+  await tab.keyboard.press('m')
+  await expect(tab.getByRole('button', { name: 'Sound off' })).toBeVisible()
+  await tab.keyboard.press('ArrowRight')
+  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  expect(await heard()).toEqual(before)
+  await tab.reload()
+  await tab.getByRole('button', { name: 'Sound off' }).click()
+  await expect(tab.getByRole('button', { name: 'Sound on' })).toBeVisible()
+  await expect.poll(heard).toEqual(['click'])
+})
+
+test('less motion still has sound', async ({ page: tab }) => {
+  await tab.emulateMedia({ reducedMotion: 'reduce' })
+  const heard = await listen(tab)
+  await open(tab, drawn('start planks lava exit'))
+  await expect.poll(heard).toEqual(['page'])
+  await tab.keyboard.press('ArrowRight')
+  await expect.poll(heard).toEqual(['page', 'burn', 'dead'])
+})
+
+test('the game plays on when the sound file is missing', async ({ page: tab }) => {
+  // Vite also asks for "sounds.wav?import", which is code and not the audio itself.
+  let asked = 0
+  await tab.route(/sounds\.wav$/, (route) => { asked++; return route.fulfill({ status: 200, body: 'not audio' }) })
+  await open(tab, drawn('start planks moss exit'))
+  await tab.keyboard.press('ArrowRight')
+  await expect(cell(tab, 1)).toHaveAccessibleName(/you are here/)
+  expect(asked).toBe(1)
+})
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })

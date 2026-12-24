@@ -6,6 +6,7 @@ dist/
 test-results/
 playwright-report/
 art/out/
+audio/out/
 # Third-party tool with its own repository
 pxl/
 # Local secrets and settings

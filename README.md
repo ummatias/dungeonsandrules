@@ -22,6 +22,7 @@ npm run build      # type check and production build in dist/
 | X, C or right click | Mark a cell deadly or safe |
 | Mouse | Hover to read a cell, click a neighbour to step |
 | Touch | Tap to read, tap again to step |
+| M, or the Sound button | Turn sound on or off |
 | Any key or click during a scene | Skip to its end |
 
 Scenes only ever show what a step has already triggered, so they never give an answer away. They are off when the
@@ -36,6 +37,7 @@ system asks for less motion.
 | `src/run` | Attempts, marks, floors and saving |
 | `src/ui`, `src/render` | The HTML screens, the stage that performs scenes, and the sprites |
 | `art`, `scripts` | Pixel art sources and the script that builds the atlas (needs a clone of `pxl`) |
+| `audio/sounds.cx.js` | The sounds as code. `npm run sounds` rebuilds them (needs the `chirp` tool). |
 | `.planning` | Epic, specs and plans. Spec 9 describes this version. |
 
 If a change alters which page a seed gives, raise `GENERATOR_VERSION` in `src/grid/generate.ts`.

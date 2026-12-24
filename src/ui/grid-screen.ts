@@ -12,6 +12,7 @@ import {
 } from '../run/run'
 import { h, fill } from './dom'
 import { art, face, pencil } from './sheet'
+import { soundButton, sounds } from './sound'
 import { Stage } from './stage'
 
 const KEYS: Readonly<Record<string, Dir>> = {
@@ -78,8 +79,9 @@ export class GridScreen {
         this.stats,
         h('div', { class: 'tools' },
           h('button', { class: 'quiet zoom', onclick: () => this.zoom() }, 'Zoom'),
+          soundButton(),
           h('button', { class: 'quiet', onclick: () => this.again() }, 'Start over'),
-          h('button', { class: 'quiet', onclick: () => { this.stage.clear(); options.onTitle() } }, 'Menu'))),
+          h('button', { class: 'quiet', onclick: () => { this.stage.clear(); sounds.play('page'); options.onTitle() } }, 'Menu'))),
       this.desk,
       h('aside', { class: 'side' }, this.status, this.card, this.rules()))
     if (localStorage.getItem(ZOOM_KEY) === 'small') this.root.classList.add('small')
@@ -153,6 +155,10 @@ export class GridScreen {
 
   private key(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Shift' || e.key === 'Tab') return
+    if (e.key.toLowerCase() === 'm') {
+      if (!e.repeat) sounds.toggle()
+      return
+    }
     if (this.skipScene()) {
       e.preventDefault()
       return
@@ -182,6 +188,7 @@ export class GridScreen {
     if (this.run.marks[tile] === 'deadly' && orth(this.page, worldOf(this.run).player).includes(tile)) {
       this.select(tile)
       this.status.textContent = 'You marked this cell deadly. Remove the mark if you want to step on it.'
+      sounds.play('no')
       return
     }
     const before = worldOf(this.run)
@@ -191,6 +198,7 @@ export class GridScreen {
     this.status.textContent = ''
     if (outcome.type === 'refused') {
       this.status.textContent = outcome.reason
+      sounds.play('no')
       return
     }
     const all = sceneOf(this.page, settledOf(run).past, before, tile, outcome)
@@ -211,6 +219,9 @@ export class GridScreen {
   /** Shows the result of a step, once its scene is over. */
   private arrive(tile: number, outcome: Exclude<Outcome, { type: 'refused' }>): void {
     const { run } = this
+    if (run.phase === 'dead') sounds.play('dead')
+    else if (run.phase === 'won') sounds.play('won')
+    else if (run.phase === 'cleared') sounds.play('cleared')
     if (outcome.type === 'barred') {
       this.bump = { tile, reasons: reasonsFor(run, tile, outcome) }
       this.status.textContent = `The way into ${content(this.page.cells[tile]).name} is barred.`
@@ -229,6 +240,7 @@ export class GridScreen {
     this.stage.skip()
     if (this.run.phase === 'cleared' || this.run.phase === 'won' || !this.run.walked.length) return
     this.options.set(retry(this.run))
+    sounds.play('page')
     this.bump = null
     this.status.textContent = ''
     this.cursor = worldOf(this.run).player
@@ -240,6 +252,10 @@ export class GridScreen {
     this.stage.skip()
     if (this.run.phase !== 'playing' || content(this.page.cells[tile]).looks === 'wall') return
     this.options.set(mark(this.run, tile, as))
+    const now = this.run.marks[tile]
+    if (now === 'deadly') sounds.play('mark_deadly')
+    else if (now === 'safe') sounds.play('mark_safe')
+    else sounds.play('mark_off')
     this.render()
   }
 
@@ -249,6 +265,7 @@ export class GridScreen {
   }
 
   private zoom(): void {
+    sounds.play('click')
     const small = this.root.classList.toggle('small')
     try {
       localStorage.setItem(ZOOM_KEY, small ? 'small' : 'large')
@@ -371,8 +388,8 @@ export class GridScreen {
       h('p', {}, 'The page now shows its answers. Point at any cell to see why it was safe or deadly.'),
       h('p', { class: 'where' }, `Seed: ${run.seed}`),
       h('div', { class: 'actions' }, won
-        ? h('button', { class: 'primary', onclick: this.options.onNew }, 'Start a new run')
-        : h('button', { class: 'primary', onclick: this.options.onNext }, `On to ${FLOOR_NAMES[run.floor + 1]}`)))
+        ? h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNew() } }, 'Start a new run')
+        : h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNext() } }, `On to ${FLOOR_NAMES[run.floor + 1]}`)))
   }
 
   /** The rules of everything on this page. Choosing one points out its cells. */
@@ -387,6 +404,7 @@ export class GridScreen {
     const buttons: [Kind, HTMLButtonElement][] = []
     const row = (k: Kind): HTMLElement => {
       const button = h('button', { 'aria-pressed': 'false', onclick: () => {
+        sounds.play('click')
         this.spotted = this.spotted === k ? null : k
         for (const [kind, el] of buttons) el.setAttribute('aria-pressed', String(kind === this.spotted))
         this.renderAim()
@@ -403,7 +421,7 @@ export class GridScreen {
         return kinds.length ? [h('h3', {}, title), h('ul', {}, ...kinds.map(row))] : []
       }),
       h('h3', {}, 'Controls'),
-      h('p', { class: 'keys' }, 'Arrow keys or WASD step. Shift with an arrow looks around without stepping. X marks a cell deadly, C marks it safe, and so does a right click.'))
+      h('p', { class: 'keys' }, 'Arrow keys or WASD step. Shift with an arrow looks around without stepping. X marks a cell deadly, C marks it safe, and so does a right click. M turns sound on or off.'))
   }
 }
 

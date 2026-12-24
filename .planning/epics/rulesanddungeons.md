@@ -48,6 +48,7 @@ then builds on it.
 | 8 | Encounters, bosses and balance | done | [spec](../specs/08-encounters.md) | [plan](../plans/08-encounters.md) | #6, #7 | M |
 | 9 | Dense grid redesign (replaces the rooms, map and screens of 2, 4, 5 and 8) | done | [spec](../specs/09-dense-grid.md) | [plan](../plans/09-dense-grid.md) | #1, #6, #7 | L |
 | 10 | Auto-scroll and animated scenes | done | [spec](../specs/10-motion.md) | in the spec | #9 | M |
+| 11 | Sound effects | done | [spec](../specs/11-sound.md) | in the spec | #10 | M |
 
 ---
 
@@ -117,5 +118,5 @@ length and unused items for the values listed in §10.2.
 - **Stack**: Phaser 4, TypeScript, Vite, Vitest, Playwright. Browser only; the repo's Kotlin, database and Terraform rules do not apply.
 - **Art**: isometric pixel art with `pxl`. The plan fixes pixel art, so voxel (`kiln`) is out. `codixel` needs a reference image from you.
 - **Left out, as the plan reserves them (§10.1)**: Dragon and Sword (R32), Broodmother and Beetle, multi-page dungeons, progression between runs.
-- **Audio** is not in the plan, so it is not included.
+- **Audio** is not in the plan. Sound effects were added later at the user's request (feature 11). There is no music.
 - The folder is not a git repository, so there will be no branches, commits or PR unless one is created.

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node node_modules/@playwright/test/cli.js test",
-    "art": "node scripts/build-art.mjs"
+    "art": "node scripts/build-art.mjs",
+    "sounds": "node scripts/build-sounds.mjs"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
