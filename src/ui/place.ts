@@ -38,6 +38,8 @@ export interface Place {
   readonly shade: string
   /** Whether standing things cast one. */
   readonly shadows: boolean
+  /** The explorer's sprites, waiting and fallen. */
+  readonly hero: { readonly waiting: string; readonly fallen: string }
   /** The explorer's sprite on the way from one cell to another. */
   facing(from: number, to: number): string
 }
@@ -51,7 +53,7 @@ export function flatPlace(page: Page, cells: readonly HTMLElement[], layer: HTML
     return { x: cell.offsetLeft + cell.offsetWidth / 2, y: cell.offsetTop + offsetTop + offsetHeight / 2 }
   }
   return {
-    layer, shaken, squash: 1, shade: 'g_shadow', shadows: false,
+    layer, shaken, squash: 1, shade: 'g_shadow', shadows: false, hero: { waiting: 'hero_front', fallen: 'hero_fallen' },
     get size() { return { x: cells[0].offsetWidth, y: cells[0].offsetHeight } },
     spot, heart: spot, floor: spot,
     step: (dx, dy) => ({ x: dx * cells[0].offsetWidth, y: dy * cells[0].offsetHeight }),

@@ -1,4 +1,4 @@
-import { next, xOf, yOf } from '../engine/grid'
+import { xOf, yOf } from '../engine/grid'
 
 export interface Point { readonly x: number; readonly y: number }
 interface Size { readonly w: number; readonly h: number }
@@ -33,19 +33,4 @@ export function limit(page: Size, view: Point, want: Point): Point {
   const clamp = (v: number, from: number, to: number, room: number): number =>
     (to - from <= room ? (from + to) / 2 : Math.min(to - room / 2, Math.max(from + room / 2, v)))
   return { x: clamp(want.x, left, right, view.x), y: clamp(want.y, top, bottom, view.y) }
-}
-
-export interface Arrow {
-  readonly tile: number
-  /** The arrow key that steps there. */
-  readonly key: string
-}
-const KEYS = ['↑', '→', '↓', '←'] as const
-
-/** Which key leads to which cell. It depends on places and Walls only, so it gives nothing away. */
-export function arrows(page: Size, player: number, isWall: (tile: number) => boolean): Arrow[] {
-  return (['N', 'E', 'S', 'W'] as const).flatMap((dir, i) => {
-    const tile = next(page, player, dir)
-    return tile < 0 || isWall(tile) ? [] : [{ tile, key: KEYS[i] }]
-  })
 }

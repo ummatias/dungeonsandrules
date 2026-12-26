@@ -723,4 +723,63 @@ sprite("hero_fallen", { w: 24, h: 11, outline: "k" }, (c) => {
   c.ellipse(9, 6, 8, 3, "N"); c.ellipse(8, 5, 6, 2, "m"); c.circ(16, 5, 3, "N"); c.circ(16, 5, 2, "t"); c.rect(1, 7, 4, 2, "U")
   c.rect(20, 6, 3, 4, "y"); c.px(21, 7, "Y")
 })
+
+// The isometric floor has more room, so the explorer is drawn a quarter larger there.
+sprite("_hero_tall_front", { mx: true }, `
+  ......mmmm
+  .....mmMMM
+  ....NmmMMM
+  ...NNmmMMM
+  ...NNmtttt
+  ...NNttttt
+  ..NNNttktt
+  ..NNNttktt
+  ..NNNttttt
+  ...NNNSStt
+  ....NNmmzN
+  ...NmmMMmm
+  ..NmmMMmmm
+  .NNmmMMmmm
+  .NmmNMMmmm
+  .NmmN.mmmm
+  .NmmN.wwww
+  .NttN.WWWz
+  ..tt..wwww
+  ..NNN.wwww
+  ...NN.UUU.
+  ....N.UUU.
+  ......UUU.
+  .....uuuu.`)
+sprite("_hero_tall_back", { mx: true }, `
+  ......mmmm
+  .....mmMMM
+  ....NmmMMM
+  ...NNmmMMM
+  ...NNmmMMM
+  ...NNmmmmm
+  ..NNNmmmmm
+  ..NNNmmmmm
+  ..NNNNmmmm
+  ...NNNNmmm
+  ....NNNNmm
+  ...NmmMMmm
+  ..NmmMMmmm
+  .NNmmMMmmN
+  .NmmMMmmmN
+  .NmmMMmmmN
+  .NmmMMmmmN
+  .NmmMmmmmN
+  .NmmmmmmNN
+  .NNNmmmNNN
+  ..NNNNNNNN
+  ....N.UUU.
+  ......UUU.
+  .....uuuu.`)
+const tallLantern = [vline(22, 12, 3, "Y"), rect(20, 15, 5, 6, "Y"), rect(21, 16, 3, 4, "Z"), hline(20, 15, 5, "y"), hline(20, 20, 5, "y")]
+sprite("hero_tall_front", { w: 26, h: 24, outline: "k" }, stamp("_hero_tall_front", 1, 0), shade((x) => x > 14), rect(18, 13, 4, 2, "t"), ...tallLantern)
+sprite("hero_tall_back", { w: 26, h: 24, outline: "k" }, stamp("_hero_tall_back", 1, 0), shade((x) => x > 14), ...tallLantern)
+sprite("hero_tall_fallen", { w: 30, h: 13, outline: "k" }, (c) => {
+  c.ellipse(11, 7, 10, 4, "N"); c.ellipse(10, 6, 8, 3, "m"); c.circ(20, 6, 4, "N"); c.circ(20, 6, 3, "t"); c.rect(1, 9, 5, 2, "U")
+  c.rect(25, 7, 4, 5, "y"); c.rect(26, 8, 2, 2, "Y")
+})
 sprite("bones", { w: 14, h: 8, outline: "k" }, circ(4, 3, 2, "3"), px(3, 3, "k"), px(5, 3, "k"), line(7, 6, 12, 3, "4"), line(8, 3, 12, 6, "2"))

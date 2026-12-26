@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { orth } from '../../src/engine/grid'
-import { arrows, floorPoint, limit, tileAt } from '../../src/ui/iso'
+import { floorPoint, limit, tileAt } from '../../src/ui/iso'
 
 const pages = [14, 20, 28].map((h) => ({ w: 8, h }))
 
@@ -41,10 +41,4 @@ test('the view stops at the edge of the page, and centres a page smaller than it
     expect(Math.abs(at.x - camera.x)).toBeLessThan(view.x / 2)
     expect(Math.abs(at.y - camera.y)).toBeLessThan(view.y / 2)
   }
-})
-
-test('arrow keys show on the cells one step away, and Walls get none', () => {
-  const page = pages[0]
-  expect(arrows(page, 27, (i) => i === 26)).toEqual([{ tile: 19, key: '↑' }, { tile: 28, key: '→' }, { tile: 35, key: '↓' }])
-  expect(arrows(page, 0, () => false)).toEqual([{ tile: 1, key: '→' }, { tile: 8, key: '↓' }])
 })

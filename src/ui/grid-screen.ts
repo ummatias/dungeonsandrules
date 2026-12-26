@@ -102,7 +102,6 @@ export class GridScreen {
     // Keys work from the top bar and the side panel too, and always win over a mouse resting on a cell.
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return
-      this.board?.keyed()
       // In the side panel the key is meant for a button of the cell under the mouse, which must stay.
       const aside = e.target instanceof Element && e.target.closest('.side') !== null
       if (this.view === 'iso' && !aside) this.look(-1)

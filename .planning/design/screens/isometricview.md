@@ -29,7 +29,7 @@ A throwaway prototype came first and was removed once the real board existed.
 |                 /\/  \/\                  | card: the cell   |
 |              /\/ read \/\  <- lanes       | being read       |
 |           /\/\ explorer /\/               |                  |
-|        /\/  arrow keys   /                | rules in use     |
+|        /\/               /                | rules in use     |
 |     exit    on 4 sides                    |                  |
 |          [Voltar ao explorador]           |                  |
 +-------------------------------------------+------------------+
@@ -42,10 +42,10 @@ A throwaway prototype came first and was removed once the real board existed.
 - **Rows and columns:** numbers run along both back edges, as in the flat grid. The read cell's own are framed, "Linha 9" and
   "Coluna 2", and slide along their lane to stay on screen when the edge is not.
 - **Rings** (read cell, highlighted rule, causes) lie under what stands on the tile. Only their front edges go above it.
-- **Explorer:** a brass outline on the tile, always. A Wall in front, or a creature hiding a fifth of the target, turns see-through.
+- **Explorer:** its own sprites, a quarter larger than in the flat grid, on a brass outline. No arrows point at the next
+  cells: they were removed at the player's request, like the names of the neighbours. A Wall in front, or a creature hiding a fifth of the target, turns see-through.
 - **Names:** only the read cell, and the fatal cell after a death. Names on the 8 neighbours were tried and removed: too much.
   A mark on a named cell sits inside its label. A label behind the explorer keeps clear of it.
-- **Keys:** four small arrow keys at the edges of the explorer's tile. Walls get none, touch screens show none.
 - **Light:** the page is dimmed evenly, the lantern warms the cells around the explorer, and Lava, Torches and Generators
   glow on their own cell. A Torch lights its row and column by rule, so its glow stays small and never suggests a circle.
 - **Marks and signs** are drawn above the light, so they never fade: tick, cross, skull, bar.
@@ -54,7 +54,7 @@ A throwaway prototype came first and was removed once the real board existed.
 
 | State | What the player sees | Trigger |
 |---|---|---|
-| Playing | Lanes, name of the read cell, keys, lantern | Floor opens |
+| Playing | Lanes, name of the read cell, lantern | Floor opens |
 | Reading | Lanes and pale label follow the cell, panel shows its rule | Mouse over, Shift + arrow, first tap |
 | Rule chosen in the panel | A pale ring on every cell of that kind | Click a rule |
 | Keyboard focus | Brass frame round the board, ring on the focused tile | Any key |

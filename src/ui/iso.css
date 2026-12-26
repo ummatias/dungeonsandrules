@@ -69,7 +69,6 @@
 .label.left { translate: -100% -50%; }
 .label.right { translate: 0 -50%; }
 .label span { padding: 0 5px; }
-.names kbd { position: absolute; translate: -50% -50%; width: 16px; font: 700 .8125rem/16px 'Alegreya Sans', sans-serif; text-align: center; background: var(--brass); color: #21160a; }
 /* A small pointer ties a name to its tile. */
 .label.below::before { content: ''; position: absolute; left: 50%; top: -5px; translate: -50% 0; border: 5px solid #0000; border-top: 0; border-bottom-color: var(--bone); }
 .sign { font: 700 1rem/18px 'Alegreya Sans', sans-serif; width: 20px; text-align: center; font-style: normal; }
@@ -77,7 +76,6 @@
 .sign.mark-safe { background: var(--ward); color: var(--ink); } .sign.mark-deadly { background: var(--danger); color: var(--ink); }
 .sign.found-deadly { background: var(--danger-deep); color: var(--bone); } .sign.found-barred { background: var(--line); color: var(--bone); }
 .small .edge, .small .label { font-size: 1rem; }
-.small .names kbd { display: none; }
 .small .signs .sign { width: 16px; font-size: .8125rem; line-height: 16px; }
 /* A plain step is over before the names would go. */
 .playing .names { opacity: 0; transition: opacity .12s .16s; }

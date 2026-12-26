@@ -8,8 +8,6 @@ const LINE = 16
 interface Handlers {
   /** The cell whose floor is at a point of the window, or -1. */
   readonly tileAt: (point: Point) => number
-  /** Which kind of pointer is in use, before anything else is told. */
-  readonly using: (pointer: string) => void
   readonly look: (tile: number) => void
   readonly press: (tile: number, pointer: string) => void
   readonly cycle: (tile: number) => void
@@ -29,7 +27,6 @@ export function listen(root: HTMLElement, on: Handlers): void {
   root.addEventListener('pointerdown', (e) => {
     if (button(e)) return
     touch = e.pointerType !== 'mouse'
-    on.using(e.pointerType)
     // A second finger does nothing while the first is down.
     if (down || e.button !== 0) return
     down = { id: e.pointerId, from: spot(e), last: spot(e), moved: false }
@@ -51,7 +48,6 @@ export function listen(root: HTMLElement, on: Handlers): void {
     if (e.pointerType !== 'mouse' || at === mouse || button(e)) return
     mouse = at
     touch = false
-    on.using('mouse')
     const tile = on.tileAt(spot(e))
     root.classList.toggle('aim', tile >= 0)
     on.look(tile)
