@@ -3,6 +3,8 @@
 A deduction puzzle, played in Brazilian Portuguese. Each floor is one dense grid where every cell follows a written rule. Find the way from Start to
 Exit. Nothing tells you which cells kill, until you step on one.
 
+After the third floor the run goes on in infinite mode: maze after maze, each two rows longer than the last.
+
 ## Run it
 
 ```bash

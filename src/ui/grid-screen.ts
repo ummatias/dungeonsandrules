@@ -8,7 +8,7 @@ import { ruleTitle } from '../engine/rules'
 import { replay, sceneOf } from '../grid/scene'
 import { calm, icon } from '../render/frames'
 import {
-  FLOOR_NAMES, gridOf, mark, reasonsFor, retry, settledOf, stepTo, treasure, worldOf, type FloorResult, type Mark, type RunState,
+  floorName, gridOf, isInfinite, mark, reasonsFor, retry, settledOf, stepTo, treasure, worldOf, type FloorResult, type Mark, type RunState,
 } from '../run/run'
 import { cellStates } from './cell-state'
 import { h, fill } from './dom'
@@ -79,7 +79,7 @@ export class GridScreen {
       h('span', { class: 'number', role: 'rowheader' }, String(y + 1)), ...this.cells.slice(y * this.page.w, (y + 1) * this.page.w)))
     const layer = h('div', { class: 'stage', 'aria-hidden': 'true' })
     const sheet = h('div', {
-      class: 'cells numbered', role: 'grid', 'aria-label': FLOOR_NAMES[this.run.floor], style: `--cols:${this.page.w}`,
+      class: 'cells numbered', role: 'grid', 'aria-label': floorName(this.run.floor), style: `--cols:${this.page.w}`,
       onpointerleave: () => this.look(-1), onkeydown: (e: KeyboardEvent) => this.key(e),
     }, ...rows, this.line.el, layer)
     this.flat = flatPlace(this.page, this.cells, layer, sheet)
@@ -87,7 +87,7 @@ export class GridScreen {
     this.desk = h('div', { class: 'desk' }, sheet)
     this.root = h('main', { class: 'floor' },
       h('header', { class: 'bar' },
-        h('div', {}, h('p', { class: 'place' }, `Andar ${this.run.floor + 1} de 3`), h('h1', {}, FLOOR_NAMES[this.run.floor])),
+        h('div', {}, h('p', { class: 'place' }, isInfinite(this.run.floor) ? `Modo infinito · ${this.page.h} linhas` : `Andar ${this.run.floor + 1} de 3`), h('h1', {}, floorName(this.run.floor))),
         this.stats,
         h('div', { class: 'tools' },
           this.viewButton,
@@ -455,14 +455,15 @@ export class GridScreen {
   private clearedCard(): void {
     const { run } = this
     const won = run.phase === 'won'
+    const go = (text: string): HTMLElement => h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNext() } }, text)
     fill(this.card,
-      h('h2', { class: 'big' }, won ? 'Você escapou' : 'Andar concluído'),
+      h('h2', { class: 'big' }, won ? 'Você escapou' : isInfinite(run.floor) ? 'Labirinto concluído' : 'Andar concluído'),
       results(won ? run.results : run.results.slice(-1)),
+      won && h('p', {}, 'Mas a masmorra continua. No modo infinito, cada labirinto tem duas linhas a mais que o anterior.'),
       h('p', {}, 'A página agora mostra as respostas. Aponte para qualquer célula para ver por que era segura ou mortal.'),
       h('p', { class: 'where' }, `Código da página: ${run.seed}`),
-      h('div', { class: 'actions' }, won
-        ? h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNew() } }, 'Começar nova partida')
-        : h('button', { class: 'primary', onclick: () => { sounds.play('page'); this.options.onNext() } }, `Avançar: ${FLOOR_NAMES[run.floor + 1]}`)))
+      h('div', { class: 'actions' }, go(won ? 'Seguir no modo infinito' : `Avançar: ${floorName(run.floor + 1)}`),
+        won && h('button', { onclick: () => { sounds.play('page'); this.options.onNew() } }, 'Começar nova partida')))
   }
 
   /** The rules of everything on this page. Choosing one points out its cells. */

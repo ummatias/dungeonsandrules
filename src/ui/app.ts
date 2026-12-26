@@ -1,5 +1,5 @@
 import { FLOORS } from '../grid/generate'
-import { FLOOR_NAMES, newRun, nextFloor, withGrid, type RunState } from '../run/run'
+import { floorName, newRun, nextFloor, withGrid, type RunState } from '../run/run'
 import { loadRun, saveRun } from '../run/storage'
 import { h } from './dom'
 import { Drawer } from './drawer'
@@ -23,7 +23,7 @@ export class App {
   title(): void {
     this.run = null
     const loaded = loadRun(localStorage)
-    const saved = loaded.status === 'found' && loaded.run.phase !== 'won' ? loaded.run : null
+    const saved = loaded.status === 'found' ? loaded.run : null
     const message = loaded.status === 'outdated' || loaded.status === 'unreadable' ? MESSAGES[loaded.status] : ''
     this.show(titleScreen({
       saved, message,
@@ -57,12 +57,12 @@ export class App {
   private async floor(): Promise<void> {
     const run = this.run!
     if (!run.grids[run.floor]) {
-      this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'status' }, 'Desenhando a página…')))
+      this.show(h('main', { class: 'waiting' }, h('h1', {}, floorName(run.floor)), h('p', { role: 'status' }, 'Desenhando a página…')))
       try {
         await this.draw(run, run.floor)
       } catch {
         this.drawer.cancel()
-        this.show(h('main', { class: 'waiting' }, h('h1', {}, FLOOR_NAMES[run.floor]), h('p', { role: 'alert' }, 'Não foi possível desenhar a página.'),
+        this.show(h('main', { class: 'waiting' }, h('h1', {}, floorName(run.floor)), h('p', { role: 'alert' }, 'Não foi possível desenhar a página.'),
           h('button', { class: 'primary', onclick: () => void this.floor() }, 'Tentar de novo')))
         return
       }
@@ -78,6 +78,7 @@ export class App {
     })
     this.show(screen.root)
     screen.focus()
-    for (let f = run.floor + 1; f < FLOORS.length; f++) if (!this.run!.grids[f]) this.draw(this.run!, f).catch(() => { /* Asked for again when the player arrives. */ })
+    // The first floors are all drawn ahead. In infinite mode it is always the next maze.
+    for (let f = run.floor + 1; f < Math.max(FLOORS.length, run.floor + 2); f++) if (!this.run!.grids[f]) this.draw(this.run!, f).catch(() => { /* Asked for again when the player arrives. */ })
   }
 }

@@ -10,8 +10,9 @@ export interface RunState {
   readonly version: number
   readonly seed: string
   readonly floor: number
+  /** `won` is leaving the third floor. The run can still go on from there, in infinite mode. */
   readonly phase: 'playing' | 'dead' | 'cleared' | 'won'
-  /** Pages are kept with the run, so a floor never changes once it is drawn. */
+  /** Pages are kept with the run until they are left behind, so a floor never changes once it is drawn. */
   readonly grids: readonly (Grid | null)[]
   /** Every cell entered in this attempt, in order. */
   readonly walked: readonly number[]
@@ -31,7 +32,9 @@ export interface FloorResult {
   readonly treasure: number
 }
 
-export const FLOOR_NAMES = ['As Catacumbas', 'A Fundição', 'A Corte Submersa'] as const
+const FLOOR_NAMES = ['As Catacumbas', 'A Fundição', 'A Corte Submersa'] as const
+export const isInfinite = (floor: number): boolean => floor >= FLOORS.length
+export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? `O Abismo ${floor - FLOORS.length + 1}`
 
 export function newRun(seed: string): RunState {
   return {
@@ -41,7 +44,7 @@ export function newRun(seed: string): RunState {
 }
 
 export const withGrid = (run: RunState, floor: number, grid: Grid): RunState =>
-  ({ ...run, grids: run.grids.map((g, i) => (i === floor && !g ? grid : g)) })
+  ({ ...run, grids: Array.from({ length: Math.max(run.grids.length, floor + 1) }, (_, i) => run.grids[i] ?? (i === floor ? grid : null)) })
 
 export function gridOf(run: RunState): Grid {
   const grid = run.grids[run.floor]
@@ -89,7 +92,7 @@ export function stepTo(run: RunState, tile: number): { readonly run: RunState; r
   if (status === 'dead') return { run: { ...run, walked, phase: 'dead', found: { ...run.found, [tile]: 'deadly' } }, outcome }
   if (status === 'playing') return { run: { ...run, walked }, outcome }
   const result: FloorResult = { attempts: run.attempts, bumps: run.bumps, steps: walked.length, treasure: treasure(outcome.world) }
-  const phase = run.floor + 1 < FLOORS.length ? 'cleared' : 'won'
+  const phase = run.floor === FLOORS.length - 1 ? 'won' : 'cleared'
   return { run: { ...run, walked, phase, results: [...run.results, result] }, outcome }
 }
 
@@ -103,8 +106,11 @@ export function retry(run: RunState): RunState {
 }
 
 export function nextFloor(run: RunState): RunState {
-  if (run.phase !== 'cleared') return run
-  return { ...run, floor: run.floor + 1, phase: 'playing', walked: [], earlier: [], marks: {}, found: {}, attempts: 1, bumps: 0 }
+  if (run.phase !== 'cleared' && run.phase !== 'won') return run
+  const floor = run.floor + 1
+  // Pages left behind are let go, or a long infinite run would fill the browser's storage.
+  const grids = Array.from({ length: Math.max(run.grids.length, floor + 1) }, (_, i) => (i < floor ? null : run.grids[i] ?? null))
+  return { ...run, floor, grids, phase: 'playing', walked: [], earlier: [], marks: {}, found: {}, attempts: 1, bumps: 0 }
 }
 
 /** Sets a mark, or removes it when the cell already carries it. */

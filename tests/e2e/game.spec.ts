@@ -284,3 +284,35 @@ test('a damaged save is reported and does not block a new run', async ({ page: t
   await expect(tab.getByText('Não foi possível ler')).toBeVisible()
   await expect(tab.getByRole('button', { name: 'Nova partida' })).toBeEnabled()
 })
+
+// ---- Infinite mode ----
+
+for (const view of ['flat', 'iso'] as const) {
+  test(`the run goes on after the third floor (${view})`, async ({ page: tab }) => {
+    // The mazes after the third floor are short here, to walk several of them quickly.
+    await open(tab, first, { floor: 2, grids: [null, null, first, first, first] }, view)
+    await walk(tab, first)
+    await expect(tab.getByRole('heading', { name: 'Você escapou' })).toBeVisible()
+    await expect(tab.getByRole('button', { name: 'Começar nova partida' })).toBeVisible()
+    await expect(tab.getByRole('button', { name: 'Seguir no modo infinito' })).toBeFocused()
+    await tab.keyboard.press('Enter')
+    await expect(tab.getByRole('heading', { name: 'O Abismo 1' })).toBeVisible()
+    await expect(tab.getByText('Modo infinito')).toBeVisible()
+    await walk(tab, first)
+    await expect(tab.getByRole('heading', { name: 'Labirinto concluído' })).toBeVisible()
+    await tab.getByRole('button', { name: 'Avançar: O Abismo 2' }).click()
+    await expect(tab.getByRole('heading', { name: 'O Abismo 2' })).toBeVisible()
+    await tab.reload()
+    await tab.getByRole('button', { name: 'Continuar: O Abismo 2' }).click()
+    await expect(tab.getByRole('heading', { name: 'O Abismo 2' })).toBeVisible()
+  })
+}
+
+test('a run won earlier can go on, and its first infinite maze is really drawn with 30 rows', async ({ page: tab }) => {
+  test.setTimeout(90_000)
+  await open(tab, first, { floor: 2, phase: 'won', walked: first.route.slice(1) })
+  await tab.getByRole('button', { name: 'Seguir no modo infinito' }).click()
+  await expect(tab.getByRole('heading', { name: 'O Abismo 1' })).toBeVisible()
+  await expect(tab.getByRole('gridcell')).toHaveCount(8 * 30, { timeout: 60_000 })
+  await expect(tab.getByText('Modo infinito · 30 linhas')).toBeVisible()
+})
