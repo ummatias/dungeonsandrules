@@ -49,11 +49,13 @@
 
 /* What lies on the floor */
 .world path, .world polyline { fill: none; stroke-linejoin: round; }
-.world .fatal { fill: #a32c38cc; } .world .source { fill: #a32c3899; } .world .here { fill: color-mix(in srgb, var(--brass) 25%, transparent); } .world .walked { fill: color-mix(in srgb, var(--brass) 15%, transparent); }
+.world .fatal { fill: #a32c38cc; } .world .source { fill: #a32c3899; } .world .here { fill: color-mix(in srgb, var(--brass) 45%, transparent); }
+/* The way walked has to show through the dimmed light, but stay calmer than the outline of the read cell. */
+.world .walked { fill: color-mix(in srgb, var(--brass) 34%, transparent); stroke: color-mix(in srgb, var(--brass) 60%, transparent); stroke-width: 1; }
 .world .hatch-deadly { fill: url(#iso-deadly); } .world .hatch-barred { fill: url(#iso-barred); }
 .stripe-deadly { fill: #e2503f; opacity: .6; } .stripe-barred { fill: #a2a5b6; opacity: .6; }
 .world .lane { fill: color-mix(in srgb, var(--bone) 22%, transparent); stroke: color-mix(in srgb, var(--bone) 69%, transparent); stroke-width: 1.5; }
-.world .walked-line { stroke: var(--brass); stroke-width: 2; stroke-linecap: round; opacity: .75; }
+.world .walked-line { stroke: var(--brass); stroke-width: 2; stroke-linecap: round; }
 .world .earlier { stroke: var(--bone-dim); stroke-width: 1; stroke-dasharray: 2 4; opacity: .75; }
 .world .ring-back { stroke: var(--ink); stroke-width: 2.7; }
 .world path.ring { position: static; border: 0; stroke-width: 1.5; }

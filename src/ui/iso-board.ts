@@ -149,6 +149,7 @@ export class IsoBoard {
     this.hero.classList.remove('off')
     put(this.lantern, floorPoint(this.page, player))
 
+    const start = this.page.cells.indexOf('start')
     const washes: SVGElement[] = []
     states.forEach(({ flags }, i) => {
       const thing = this.things[i]
@@ -156,12 +157,11 @@ export class IsoBoard {
       thing?.classList.toggle('off', flags.here)
       this.glows[i]?.classList.toggle('off', flags.gone)
       if (this.isWall(i)) return
-      const wash = (['fatal', 'source', 'here', 'walked'] as const).find((f) => flags[f])
-      if (wash) washes.push(this.diamond(i, wash))
+      const wash = (['fatal', 'source', 'here', 'walked'] as const).find((f) => flags[f] || (f === 'walked' && i === start && run.walked.length > 0))
+      if (wash) washes.push(this.diamond(i, wash, wash === 'walked' ? 2 : 0))
       if (flags.lethal || flags['found-deadly']) washes.push(this.diamond(i, 'hatch-deadly', 2))
       else if (flags.bars || flags['found-barred']) washes.push(this.diamond(i, 'hatch-barred', 2))
     })
-    const start = this.page.cells.indexOf('start')
     if (run.earlier.length) washes.push(this.line([start, ...run.earlier], 'earlier'))
     washes.push(this.line([start, ...run.walked], 'walked-line'))
     this.washes.replaceChildren(...washes)

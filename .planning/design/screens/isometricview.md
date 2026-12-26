@@ -41,6 +41,7 @@ A throwaway prototype came first and was removed once the real board existed.
 - **Read cell:** a pale outline and pale label, brass when it can be stepped on, with its row and column lit as two crossing lanes.
 - **Rows and columns:** numbers run along both back edges, as in the flat grid. The read cell's own are framed, "Linha 9" and
   "Coluna 2", and slide along their lane to stay on screen when the edge is not.
+- **Way walked:** a warm wash with a thin brass edge on every cell from Start on, under the line through them.
 - **Rings** (read cell, highlighted rule, causes) lie under what stands on the tile. Only their front edges go above it.
 - **Explorer:** its own sprites, a quarter larger than in the flat grid, on a brass outline. No arrows point at the next
   cells: they were removed at the player's request, like the names of the neighbours. A Wall in front, or a creature hiding a fifth of the target, turns see-through.

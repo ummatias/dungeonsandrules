@@ -481,3 +481,16 @@ test('the explorer is a little larger than in the flat grid, also in a scene, an
   const acting = await tab.locator('.iso-view .actor .icon').evaluateAll((els) => els.map((el) => (el as HTMLElement).offsetHeight))
   expect(acting).toContain(large)
 })
+
+test('the way walked is highlighted from Start on, and a new attempt clears it', async ({ page: tab }) => {
+  await open(tab, first, {}, 'iso')
+  const lit = tab.locator('path.walked')
+  await expect(lit).toHaveCount(0)
+  await walk(tab, { ...first, route: first.route.slice(0, 4) })
+  await expect(cell(tab, first.route[3])).toHaveAccessibleName(/você está aqui/)
+  // The explorer's own cell has its own highlight.
+  expect((await lit.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-on'))))).sort((a, b) => a - b)).toEqual(first.route.slice(0, 3).sort((a, b) => a - b))
+  expect(await lit.first().evaluate((el) => getComputedStyle(el).stroke)).not.toBe('none')
+  await tab.getByRole('button', { name: 'Recomeçar' }).click()
+  await expect(lit).toHaveCount(0)
+})
