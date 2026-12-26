@@ -49,11 +49,13 @@
 
 /* What lies on the floor */
 .world path, .world polyline { fill: none; stroke-linejoin: round; }
-.world .fatal { fill: #a32c38cc; } .world .source { fill: #a32c3899; } .world .here { fill: color-mix(in srgb, var(--brass) 25%, transparent); } .world .walked { fill: color-mix(in srgb, var(--brass) 15%, transparent); }
+.world .fatal { fill: #a32c38cc; } .world .source { fill: #a32c3899; } .world .here { fill: color-mix(in srgb, var(--brass) 45%, transparent); }
+/* The way walked has to show through the dimmed light, but stay calmer than the outline of the read cell. */
+.world .walked { fill: color-mix(in srgb, var(--brass) 34%, transparent); stroke: color-mix(in srgb, var(--brass) 60%, transparent); stroke-width: 1; }
 .world .hatch-deadly { fill: url(#iso-deadly); } .world .hatch-barred { fill: url(#iso-barred); }
 .stripe-deadly { fill: #e2503f; opacity: .6; } .stripe-barred { fill: #a2a5b6; opacity: .6; }
 .world .lane { fill: color-mix(in srgb, var(--bone) 22%, transparent); stroke: color-mix(in srgb, var(--bone) 69%, transparent); stroke-width: 1.5; }
-.world .walked-line { stroke: var(--brass); stroke-width: 2; stroke-linecap: round; opacity: .75; }
+.world .walked-line { stroke: var(--brass); stroke-width: 2; stroke-linecap: round; }
 .world .earlier { stroke: var(--bone-dim); stroke-width: 1; stroke-dasharray: 2 4; opacity: .75; }
 .world .ring-back { stroke: var(--ink); stroke-width: 2.7; }
 .world path.ring { position: static; border: 0; stroke-width: 1.5; }
@@ -69,7 +71,6 @@
 .label.left { translate: -100% -50%; }
 .label.right { translate: 0 -50%; }
 .label span { padding: 0 5px; }
-.names kbd { position: absolute; translate: -50% -50%; width: 16px; font: 700 .8125rem/16px 'Alegreya Sans', sans-serif; text-align: center; background: var(--brass); color: #21160a; }
 /* A small pointer ties a name to its tile. */
 .label.below::before { content: ''; position: absolute; left: 50%; top: -5px; translate: -50% 0; border: 5px solid #0000; border-top: 0; border-bottom-color: var(--bone); }
 .sign { font: 700 1rem/18px 'Alegreya Sans', sans-serif; width: 20px; text-align: center; font-style: normal; }
@@ -77,7 +78,6 @@
 .sign.mark-safe { background: var(--ward); color: var(--ink); } .sign.mark-deadly { background: var(--danger); color: var(--ink); }
 .sign.found-deadly { background: var(--danger-deep); color: var(--bone); } .sign.found-barred { background: var(--line); color: var(--bone); }
 .small .edge, .small .label { font-size: 1rem; }
-.small .names kbd { display: none; }
 .small .signs .sign { width: 16px; font-size: .8125rem; line-height: 16px; }
 /* A plain step is over before the names would go. */
 .playing .names { opacity: 0; transition: opacity .12s .16s; }

@@ -61,7 +61,9 @@ whenever a row or column needs working out. It succeeds when:
 **Moving**
 - Each arrow or WASD key always moves along the same diagonal: up goes up-right, right goes down-right, down goes
   down-left, left goes up-left. These are the same cells the keys reach in the flat view.
-- Small arrows around the explorer show which key leads where. Walls get none. Deadly cells get one like any other.
+- Nothing on the floor points out possible moves. The side panel explains which way each arrow key goes. (Changed after
+  building, at the player's request: there were small arrows around the explorer.)
+- The explorer is drawn a quarter larger than in the flat grid.
 - A click or tap counts for the floor tile under the pointer, not for a tall creature drawn over it. The tile lights up
   before the step. Touch still reads on the first tap and steps on the second.
 - The view follows the explorer in both directions, with more page ahead than behind.
@@ -106,7 +108,7 @@ None. The game has no server.
 
 | Screen | Change |
 |---|---|
-| Floor | Second view of the page, view button, V key, key arrows around the explorer |
+| Floor | Second view of the page, view button, V key |
 | Floor, controls text | Mentions V and explains the diagonals |
 | Title | None, unless the nice-to-have sample is built |
 
@@ -130,7 +132,7 @@ has already been found.
 4. **The view is switched after a death or on a cleared floor.** The result card, answers and focus stay.
 5. **The explorer stands in a corner or on the last row.** The view stops at the page's edge, and the explorer stays visible.
 6. **Something would give a danger away.** Two cells of one kind look the same, in height, light and shadow, until one
-   has been stepped on. The see-through effect and key arrows depend only on position and on Walls.
+   has been stepped on. The see-through effect depends only on position and on Walls.
 7. **Storage is blocked.** Switching works, and the choice lasts until the tab closes.
 8. **A Giant crush or wolf pack moves many creatures at once.** They still pass in front of and behind each other correctly.
 9. **The V key is pressed in the text field on the title screen.** It types a letter.

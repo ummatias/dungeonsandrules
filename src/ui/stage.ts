@@ -64,7 +64,7 @@ export class Stage {
     }
     this.done = done
     const token = ++this.token
-    if (heroAt !== null) this.hero = this.add(new Actor(this.place.spot(heroAt), icon('hero_front'), heroAt))
+    if (heroAt !== null) this.hero = this.add(new Actor(this.place.spot(heroAt), icon(this.place.hero.waiting), heroAt))
     void this.perform(beats, token)
   }
 
@@ -244,7 +244,7 @@ export class Stage {
   private async heroFalls(): Promise<void> {
     if (!this.hero) return
     await this.shake(this.hero.body, 5, 160)
-    this.hero.swap('hero_fallen')
+    this.hero.swap(this.place.hero.fallen)
     this.sound('thud')
     await this.wait(260)
   }
@@ -545,7 +545,7 @@ export class Stage {
     await this.beam([from[0], at], 'blue', 380)
     const shade = this.add(new Actor(this.place.floor(at), icon(this.place.shade), at, true))
     await this.run(shade.body, { transform: ['scale(.3)', 'scale(1.15)'], opacity: [0, 1] }, 420)
-    if (this.hero) this.hero.swap('hero_fallen')
+    if (this.hero) this.hero.swap(this.place.hero.fallen)
     await this.run(shade.body, { opacity: [1, 0] }, 260)
   }
 }

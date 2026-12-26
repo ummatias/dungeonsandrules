@@ -5,7 +5,7 @@ import { worldOf, type RunState } from '../run/run'
 import type { Page } from '../grid/page'
 import type { CellState, Flag } from './cell-state'
 import { h } from './dom'
-import { floorPoint, gridPoint, arrows, bounds, HALF_H, HALF_W, RISE, tileAt, type Arrow, type Point } from './iso'
+import { bounds, floorPoint, gridPoint, HALF_H, HALF_W, RISE, tileAt, type Point } from './iso'
 import { Camera } from './iso-camera'
 import { listen } from './iso-pointer'
 import { way, type Place } from './place'
@@ -17,10 +17,9 @@ const FOOT = 5
 const THICK = 3.5
 /** Of the explorer or the read cell, how much may be covered before what covers it turns see-through. */
 const COVERED = 0.2
-/** How far from the explorer towards the next cell its arrow key shows. */
-const KEY_AT = 0.62
-/** Where the name of a cell beside the explorer's back ends, seen from the middle of its tile: clear of the arrow key. */
+/** Where the name of a cell beside the explorer's back ends, seen from the middle of its tile: clear of the explorer. */
 const SIDE_NAME: Point = { x: 4, y: 3 }
+const HERO = { waiting: 'hero_tall_front', back: 'hero_tall_back', fallen: 'hero_tall_fallen' } as const
 const SIGNS: readonly (readonly [Flag, string])[] = [['mark-safe', '✓'], ['mark-deadly', '✕'], ['found-deadly', '☠'], ['found-barred', '⊘']]
 const GLOWS: Readonly<Partial<Record<string, string>>> = { lava: 'lava', torch: 'torch', generator: 'generator' }
 
@@ -75,9 +74,8 @@ export class IsoBoard {
   private readonly camera: Camera
   private states: readonly CellState[] = []
   private heroAt = -1
-  private facing = 'hero_front'
+  private facing: string = HERO.waiting
   private last: Aim | null = null
-  private touch = false
 
   constructor(private readonly options: Options) {
     const { page } = options
@@ -129,7 +127,6 @@ export class IsoBoard {
         const { left, top } = this.world.getBoundingClientRect()
         return tileAt(page, { x: (x - left) / this.camera.k, y: (y - top) / this.camera.k })
       },
-      using: (pointer) => { this.touch = pointer !== 'mouse' },
       look: options.look, press: options.press, cycle: options.cycle, drag: (by) => this.camera.look(by),
     })
     this.place = this.scenery(layer)
@@ -145,13 +142,14 @@ export class IsoBoard {
     const run = this.options.run()
     const { player } = worldOf(run)
     // A jump back to Start says nothing about where the explorer looks.
-    if (this.heroAt !== player) this.facing = orth(this.page, player).includes(this.heroAt) ? this.place.facing(this.heroAt, player) : 'hero_front'
+    if (this.heroAt !== player) this.facing = orth(this.page, player).includes(this.heroAt) ? this.place.facing(this.heroAt, player) : HERO.waiting
     this.heroAt = player
-    this.hero.replaceChildren(icon('t_shade'), icon(run.phase === 'dead' ? 'hero_fallen' : this.facing))
+    this.hero.replaceChildren(icon('t_shade'), icon(run.phase === 'dead' ? HERO.fallen : this.facing))
     put(this.hero, this.feet(player)).style.zIndex = String(this.layerOf(player) + 1)
     this.hero.classList.remove('off')
     put(this.lantern, floorPoint(this.page, player))
 
+    const start = this.page.cells.indexOf('start')
     const washes: SVGElement[] = []
     states.forEach(({ flags }, i) => {
       const thing = this.things[i]
@@ -159,12 +157,11 @@ export class IsoBoard {
       thing?.classList.toggle('off', flags.here)
       this.glows[i]?.classList.toggle('off', flags.gone)
       if (this.isWall(i)) return
-      const wash = (['fatal', 'source', 'here', 'walked'] as const).find((f) => flags[f])
-      if (wash) washes.push(this.diamond(i, wash))
+      const wash = (['fatal', 'source', 'here', 'walked'] as const).find((f) => flags[f] || (f === 'walked' && i === start && run.walked.length > 0))
+      if (wash) washes.push(this.diamond(i, wash, wash === 'walked' ? 2 : 0))
       if (flags.lethal || flags['found-deadly']) washes.push(this.diamond(i, 'hatch-deadly', 2))
       else if (flags.bars || flags['found-barred']) washes.push(this.diamond(i, 'hatch-barred', 2))
     })
-    const start = this.page.cells.indexOf('start')
     if (run.earlier.length) washes.push(this.line([start, ...run.earlier], 'earlier'))
     washes.push(this.line([start, ...run.walked], 'walked-line'))
     this.washes.replaceChildren(...washes)
@@ -196,13 +193,12 @@ export class IsoBoard {
       if (kind === spotted) ring(i, 'ring spotted')
       if (states[i]?.flags.source) ring(i, 'ring cause')
     })
-    const near = arrows(page, player, (i) => this.isWall(i))
     if (run.phase !== 'dead') ring(player, 'ring brass')
-    if (read !== player) ring(read, playing && near.some((a) => a.tile === read) ? 'ring brass' : 'ring pale')
+    if (read !== player) ring(read, playing && !this.isWall(read) && orth(page, player).includes(read) ? 'ring brass' : 'ring pale')
     this.aims.replaceChildren(...flat)
     this.fronts.replaceChildren(...front)
     this.things.forEach((thing, i) => thing?.classList.toggle('sheer', this.covers(i, player) || this.covers(i, read)))
-    this.write(read, player, playing ? near : [])
+    this.write(read, player)
     this.slide()
   }
 
@@ -229,20 +225,13 @@ export class IsoBoard {
 
   // ---- Names, numbers and signs ----
 
-  private write(read: number, player: number, keys: readonly Arrow[]): void {
+  private write(read: number, player: number): void {
     const { page } = this
     const { phase } = this.options.run()
     const playing = phase === 'playing'
     // The explorer covers its own cell. After a death the fatal cell needs its name.
     const named = [...new Set(phase === 'dead' ? [player, read] : read === player ? [] : [read])]
-    const from = floorPoint(page, player)
-    const caps = this.touch || matchMedia('(hover: none)').matches ? [] : keys
-    this.names.replaceChildren(
-      ...caps.map(({ tile, key }) => {
-        const to = floorPoint(page, tile)
-        return put(h('kbd', { 'data-key': tile }, key), { x: from.x + (to.x - from.x) * KEY_AT, y: from.y + (to.y - from.y) * KEY_AT })
-      }),
-      ...named.map((i) => this.label(i, player)))
+    this.names.replaceChildren(...named.map((i) => this.label(i, player)))
     this.signs.replaceChildren(...this.states.flatMap(({ flags }, i) => {
       const sign = named.includes(i) ? null : signOf(flags)
       if (!sign) return []
@@ -286,11 +275,6 @@ export class IsoBoard {
     }
     settle(this.rowTag, (n) => gridPoint(n, row), col)
     settle(this.columnTag, (n) => gridPoint(col, n), row)
-  }
-
-  /** A key was pressed, so the arrows matter again. */
-  keyed(): void {
-    this.touch = false
   }
 
   // ---- Shapes and places ----
@@ -342,7 +326,7 @@ export class IsoBoard {
     const { x, y } = floorPoint(this.page, i)
     const here = i === this.heroAt
     if (!here && 'terrain' in content(this.page.cells[i]).holds) return { left: x - 14, right: x + 14, top: y - 7, bottom: y + 7 }
-    const { w, h: tall } = sizeOf(here ? 'hero_front' : spriteOf(this.page.cells[i]))
+    const { w, h: tall } = sizeOf(here ? HERO.waiting : spriteOf(this.page.cells[i]))
     return { left: x - w / 2, right: x + w / 2, top: y + FOOT - tall, bottom: y + FOOT }
   }
   private diamond(i: number, look: string, inset = 0, lift = 0): SVGElement {
@@ -365,7 +349,7 @@ export class IsoBoard {
     const scale = ({ x, y }: Point): Point => ({ x: x * this.camera.k, y: y * this.camera.k })
     const floor = (tile: number): Point => { const { x, y } = floorPoint(page, tile); return scale({ x, y: y + THICK }) }
     return {
-      layer, shaken: world, squash: 0.5, shade: 't_shadow', shadows: true,
+      layer, shaken: world, squash: 0.5, shade: 't_shadow', shadows: true, hero: HERO,
       // A circle on the floor of this reach goes through the middle of the next cells.
       get size() { return scale({ x: 34, y: 36 }) },
       spot: (tile) => scale(this.feet(tile)),
@@ -383,7 +367,7 @@ export class IsoBoard {
         return el ? { el, sprite: spriteOf(kind), at: scale(this.feet(tile)), lies: false } : { el: tiles[tile], sprite: tileOf(kind), at: floor(tile), lies: true }
       },
       ground: (tile) => tiles[tile],
-      facing: (from, to) => { const { x, y } = way(page, from, to); return x < 0 || y < 0 ? 'hero_back' : 'hero_front' },
+      facing: (from, to) => { const { x, y } = way(page, from, to); return x < 0 || y < 0 ? HERO.back : HERO.waiting },
     }
   }
 }
