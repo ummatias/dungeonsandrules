@@ -27,6 +27,19 @@ export const FLOORS: readonly FloorPlan[] = [
   { h: 28, tricks: 6, traps: 22, must: [['orc'], ['dwarf'], ['vampire'], ['giant'], ['mimic'], ['reaper', 'demon'], ['cyclops', 'medusa', 'minotaur'], ['mirror', 'oracle'], ['gargoyle', 'banshee'], ['witch', 'ogre'], ['molotov', 'bow'], ['wisp', 'electric'], ['wraith']] },
 ]
 
+/** Infinite mode starts after the last floor, and every maze has this many rows more than the one before. */
+const GROWTH = 2
+/** Rows of the sections a larger maze is put together from. Searching a whole one at once takes far too long. */
+const SECTION = 10
+
+export function planOf(floor: number): FloorPlan {
+  if (floor < FLOORS.length) return FLOORS[floor]
+  const last = FLOORS[FLOORS.length - 1]
+  return scaled(last, last.h + GROWTH * (floor - FLOORS.length + 1))
+}
+const scaled = (plan: FloorPlan, h: number): FloorPlan =>
+  ({ ...plan, h, tricks: Math.round((plan.tricks * h) / plan.h), traps: Math.round((plan.traps * h) / plan.h) })
+
 export interface Grid {
   readonly page: Page
   /** A way out, proven by walking it through the engine. */
@@ -36,18 +49,43 @@ export interface Grid {
 const TREASURE: ReadonlySet<Kind> = new Set<Kind>(['gold', 'gem', 'scroll'])
 const MOVES = 2_000
 const RESTARTS = 60
+/** Attempts at one section, and at joining the sections, before trying others. */
+const REPAIRS = 1_000
 
 export function generateGrid(seed: string, floor: number): Grid {
   for (let n = 0; n < RESTARTS; n++) {
-    const grid = new Search(new Rng(`${seed}/${floor}/${n}`), floor).run()
+    const rng = new Rng(`${seed}/${floor}/${n}`)
+    const plan = planOf(floor)
+    const grid = floor < FLOORS.length ? new Search(rng, floor, plan, layRoute(rng, WIDTH, plan.h)).run() : join(rng, floor, plan)
     if (grid) return grid
   }
   throw new Error(`No page found for seed "${seed}", floor ${floor + 1}`)
 }
 
+/** Solves a large maze section by section, puts them under each other and mends what goes wrong where they meet. */
+function join(rng: Rng, floor: number, plan: FloorPlan): Grid | null {
+  const count = Math.max(2, Math.round(plan.h / SECTION))
+  const cells: Kind[] = []
+  const route: number[] = []
+  for (let n = 0; n < count; n++) {
+    const h = Math.floor((plan.h * (n + 1)) / count) - Math.floor((plan.h * n) / count)
+    // Each group of kinds belongs to one section, so that together they have them all.
+    const part: FloorPlan = { ...scaled(plan, h), must: plan.must.filter((_, i) => i % count === n) }
+    const from = route.length ? route[route.length - 1] % WIDTH : undefined
+    let solved: Grid | null = null
+    for (let k = 0; k < RESTARTS && !solved; k++) solved = new Search(rng, floor, part, layRoute(rng, WIDTH, h, from)).run()
+    if (!solved) return null
+    const above = cells.length
+    // Only the first Start and the last Exit are real.
+    cells.push(...solved.page.cells.map((k): Kind => ((k === 'start' && n > 0) || (k === 'exit' && n < count - 1) ? 'moss' : k)))
+    route.push(...solved.route.map((i) => i + above))
+  }
+  return new Search(rng, floor, plan, route).mend(cells)
+}
+
 /** A route that never touches itself, so every step along it is a real choice. */
-export function layRoute(rng: Rng, w: number, h: number): number[] {
-  let x = rng.int(0, w - 1)
+export function layRoute(rng: Rng, w: number, h: number, from?: number): number[] {
+  let x = from ?? rng.int(0, w - 1)
   let y = 0
   const route = [y * w + x]
   const go = (dx: number, dy: number, n: number): void => {
@@ -97,19 +135,15 @@ function distance(size: Pick<Page, 'w' | 'h'>, from: number, to: number, open: (
 }
 
 class Search {
-  private readonly plan: FloorPlan
-  private readonly route: readonly number[]
   private readonly onRoute: ReadonlySet<number>
   private readonly free: readonly number[]
   private readonly kinds: readonly Kind[]
   private readonly bag: readonly Kind[]
   private readonly calmBag: readonly Kind[]
 
-  constructor(private readonly rng: Rng, floor: number) {
-    this.plan = FLOORS[floor]
-    this.route = layRoute(rng, WIDTH, this.plan.h)
-    this.onRoute = new Set(this.route)
-    this.free = this.route.slice(1, -1)
+  constructor(private readonly rng: Rng, floor: number, private readonly plan: FloorPlan, private readonly route: readonly number[]) {
+    this.onRoute = new Set(route)
+    this.free = route.slice(1, -1)
     this.kinds = KINDS.filter((k) => content(k).weight > 0 && content(k).floor <= floor)
     this.bag = this.kinds.flatMap((k) => Array<Kind>(Math.round(content(k).weight * 2)).fill(k))
     this.calmBag = this.bag.filter((k) => looksSafe(k))
@@ -117,14 +151,24 @@ class Search {
 
   run(): Grid | null {
     const { rng, route, plan } = this
-    let cells = Array.from({ length: WIDTH * plan.h }, (_, i): Kind => rng.pick(this.onRoute.has(i) ? this.calmBag : this.bag))
+    const cells = Array.from({ length: WIDTH * plan.h }, (_, i): Kind => rng.pick(this.onRoute.has(i) ? this.calmBag : this.bag))
     cells[route[0]] = 'start'
     cells[route[route.length - 1]] = 'exit'
+    return this.improve(cells, MOVES, 1.2)
+  }
+
+  /** Starts from a page that is nearly right, so it changes little. */
+  mend(cells: readonly Kind[]): Grid | null {
+    return this.improve(cells, REPAIRS, 0.2)
+  }
+
+  private improve(cells: readonly Kind[], moves: number, warmth: number): Grid | null {
+    const { rng, route } = this
     let now = this.judge(cells)
-    for (let n = 0; n < MOVES; n++) {
+    for (let n = 0; n < moves; n++) {
       // The longer the search runs, the more small blemishes it accepts.
-      if (now.sound && now.cost < 1 + (3 * n) / MOVES) break
-      const heat = 1.2 * (1 - n / MOVES) ** 2 + 0.02
+      if (now.sound && now.cost < 1 + (3 * n) / moves) break
+      const heat = warmth * (1 - n / moves) ** 2 + 0.02
       const tried = this.change(cells, now)
       const then = this.judge(tried)
       if (then.cost <= now.cost || rng.chance(Math.exp((now.cost - then.cost) / heat))) {

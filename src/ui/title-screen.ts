@@ -1,4 +1,4 @@
-import { FLOOR_NAMES, type RunState } from '../run/run'
+import { floorName, type RunState } from '../run/run'
 import { h } from './dom'
 import { SAMPLE, SAMPLE_ROUTE } from './sample'
 import { face, pencil } from './sheet'
@@ -27,7 +27,7 @@ export function titleScreen({ saved, message, onContinue, onNew }: Options): HTM
       h('p', { class: 'lead' }, 'Encontre o caminho do Início até a Saída. Cada célula segue uma regra escrita, e nada avisa quais matam. Descubra antes de pisar.'),
       message && h('p', { class: 'message' }, message),
       h('div', { class: 'actions' },
-        saved && h('button', { class: 'primary', onclick: () => { sounds.play('page'); onContinue() } }, `Continuar: ${FLOOR_NAMES[saved.floor]}`),
+        saved && h('button', { class: 'primary', onclick: () => { sounds.play('page'); onContinue() } }, `Continuar: ${floorName(saved.floor)}`),
         h('button', { class: saved ? '' : 'primary', onclick: begin }, 'Nova partida'),
         soundButton()),
       h('details', {}, h('summary', {}, 'Jogar de novo uma página específica'),

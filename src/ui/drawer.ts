@@ -29,10 +29,15 @@ export class Drawer {
       const done = ({ data }: MessageEvent<{ seed: string; floor: number; grid: Grid }>): void => {
         if (data.seed !== seed || data.floor !== floor) return
         worker.removeEventListener('message', done)
+        worker.removeEventListener('error', failed)
         resolve(data.grid)
       }
+      const failed = (): void => {
+        worker.removeEventListener('message', done)
+        reject(new Error('The page could not be drawn.'))
+      }
       worker.addEventListener('message', done)
-      worker.addEventListener('error', () => reject(new Error('The page could not be drawn.')), { once: true })
+      worker.addEventListener('error', failed, { once: true })
       worker.postMessage({ seed, floor })
     })
   }

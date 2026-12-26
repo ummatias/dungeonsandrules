@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Kind } from '../../src/grid/content'
 import type { Grid } from '../../src/grid/generate'
-import { mark, newRun, nextFloor, reasonsFor, retry, stepTo, withGrid, worldOf, type RunState } from '../../src/run/run'
+import { floorName, mark, newRun, nextFloor, reasonsFor, retry, stepTo, withGrid, worldOf, type RunState } from '../../src/run/run'
 import { loadRun, saveRun, type Store } from '../../src/run/storage'
 
 const grid: Grid = {
@@ -59,4 +59,31 @@ test('a run survives saving, and damaged or old saves are recognised', () => {
   expect(loadRun(store).status).toBe('outdated')
   store.setItem('rulesanddungeons.grid', '{')
   expect(loadRun(store).status).toBe('unreadable')
+})
+
+test('after the third floor the run goes on for as long as the player likes', () => {
+  let run = start(open)
+  for (let f = 0; f < 3; f++) run = nextFloor(go(run, 1, 2, 3))
+  expect(run).toMatchObject({ floor: 3, phase: 'playing', walked: [], attempts: 1 })
+  for (let f = 3; f < 6; f++) {
+    run = go(withGrid(run, f, open), 1, 2, 3)
+    expect(run.phase).toBe('cleared')
+    run = nextFloor(run)
+  }
+  expect(run).toMatchObject({ floor: 6, phase: 'playing' })
+  expect(run.results).toHaveLength(6)
+  // Pages behind the player are let go, so a long run still fits in the browser's storage.
+  expect(run.grids.filter(Boolean)).toHaveLength(0)
+  expect([2, 3, 4].map(floorName)).toEqual(['A Corte Submersa', 'O Abismo 1', 'O Abismo 2'])
+})
+
+test('a run in infinite mode survives saving, also before its maze is drawn', () => {
+  const store = memory()
+  let run = start(open)
+  for (let f = 0; f < 3; f++) run = nextFloor(go(run, 1, 2, 3))
+  saveRun(store, run)
+  expect(loadRun(store)).toEqual({ status: 'found', run })
+  run = go(withGrid(run, 3, open), 1, 2)
+  saveRun(store, run)
+  expect(loadRun(store)).toEqual({ status: 'found', run })
 })

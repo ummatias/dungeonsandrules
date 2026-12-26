@@ -1,4 +1,4 @@
-import { FLOORS, GENERATOR_VERSION } from '../grid/generate'
+import { GENERATOR_VERSION } from '../grid/generate'
 import { worldOf, type RunState } from './run'
 
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -22,7 +22,7 @@ export function loadRun(store: Store): Loaded {
     if (text === null) return { status: 'none' }
     const run = JSON.parse(text) as RunState
     if (run.version !== GENERATOR_VERSION) return { status: 'outdated' }
-    const whole = typeof run.seed === 'string' && run.floor >= 0 && run.floor < FLOORS.length && run.grids.length === FLOORS.length
+    const whole = typeof run.seed === 'string' && Array.isArray(run.grids) && run.floor >= 0 && run.floor < run.grids.length
       && Array.isArray(run.walked) && Array.isArray(run.earlier) && Array.isArray(run.results) && run.marks && run.found && run.phase
     if (!whole) return { status: 'unreadable' }
     if (run.grids[run.floor]) worldOf(run) // Throws when the steps do not fit the page.
