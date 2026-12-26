@@ -10,7 +10,7 @@ const MESSAGES = {
   outdated: 'Sua partida salva foi feita em uma versão antiga do jogo e não pode ser continuada.',
   unreadable: 'Não foi possível ler sua partida salva, então ela não pode ser continuada.',
 } as const
-const FIRST_HINT = 'Leia as células em volta do Início e dê um passo. Passe o mouse ou toque em uma célula para ler.'
+const FIRST_HINT = 'Leia as células em volta do Início e dê um passo. Passe o mouse ou toque em uma célula para ler. Na vista isométrica, arraste para olhar em volta.'
 
 /** Moves between screens, saves after every change, and has the next page drawn ahead of time. */
 export class App {

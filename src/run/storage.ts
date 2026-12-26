@@ -31,3 +31,19 @@ export function loadRun(store: Store): Loaded {
     return { status: 'unreadable' }
   }
 }
+
+/** Reads a setting. Browsers can refuse storage altogether. */
+export function recall(store: Pick<Store, 'getItem'>, key: string): string | null {
+  try {
+    return store.getItem(key)
+  } catch {
+    return null
+  }
+}
+export function remember(store: Pick<Store, 'setItem'>, key: string, value: string): void {
+  try {
+    store.setItem(key, value)
+  } catch {
+    // The choice then lasts until the page closes.
+  }
+}

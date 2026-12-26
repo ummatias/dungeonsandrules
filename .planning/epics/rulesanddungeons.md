@@ -50,6 +50,7 @@ then builds on it.
 | 10 | Auto-scroll and animated scenes | done | [spec](../specs/10-motion.md) | in the spec | #9 | M |
 | 11 | Sound effects | done | [spec](../specs/11-sound.md) | in the spec | #10 | M |
 | 12 | Portuguese and favicon | done | [spec](../specs/12-portuguese-and-favicon.md) | in the spec | #11 | S |
+| 13 | Isometric view, switchable | in review | [spec](../specs/isometricview.md) | [plan](../plans/isometricview.md) | #9, #10, #11, #12 | L |
 
 ---
 
